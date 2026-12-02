@@ -1,0 +1,278 @@
+'use client';
+
+import Link from 'next/link';
+import {useId, useRef, useState} from 'react';
+import {api, ApiError} from './api';
+import type {AccountOption} from './AccountSelect';
+import {defaultTradeMapping, parseTradeCsv, requiredTradeFields, tradeCsvFields, tradeCsvSignature, tradesFromCsv,
+  type CsvDecimal, type CsvSeparator, type ParsedTradeCsv, type TradeCsvField, type TradeCsvMapping} from './tradeCsv';
+
+type ImportResult = {id: string; name: string; transactions: number; payments: number};
+type ImportIssue = {category: string; line: number | null; instrument?: string; field?: string; message: string};
+type ImportPreview = {ready: {transactions: number; payments: number}; errors: ImportIssue[]; warnings: ImportIssue[];
+  preview_token?: string};
+type CsvImportFormat = {column_count: number; decimal: CsvDecimal; mapping: TradeCsvMapping};
+const separatorLabels: Record<CsvSeparator, string> = {',': 'Vírgula', ';': 'Ponto e vírgula', '\t': 'Tabulação'};
+const csvLabels: Record<TradeCsvField, string> = {instrument_id: 'Código do ativo', date: 'Data', side: 'Operação',
+  quantity: 'Quantidade', price: 'Preço unitário', currency: 'Moeda', fees: 'Comissões',
+  fee_currency: 'Moeda da comissão', executed_at: 'Hora de execução', day_order: 'Ordem no dia',
+  import_source: 'Origem da referência', external_reference: 'Referência externa'};
+
+function Issues({title, rows, id, focus}: {title: string; rows: ImportIssue[]; id?: string; focus?: (row: ImportIssue) => void}) {
+  if (!rows.length) return null;
+  return <div id={id}><h3>{title}</h3><ul className={focus && 'transaction-errors'}>{rows.map((row, index) => {
+    const category = row.category === 'payments' ? 'Pagamentos' : row.category === 'transactions' ? 'Transações' : 'Lote';
+    const message = [category, row.line && 'Linha ' + row.line, row.instrument,
+      row.field && (csvLabels[row.field as TradeCsvField] ?? row.field), row.message].filter(Boolean).join(' · ');
+    return <li key={index}>{focus ? <button type="button" onClick={() => focus(row)}>{message}</button> : message}</li>;
+  })}</ul></div>;
+}
+
+export default function PortfolioImport({accounts = [], onImported}: {
+  accounts?: AccountOption[]; onImported?: (id: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<ImportResult>();
+  const [preview, setPreview] = useState<ImportPreview>();
+  const [validation, setValidation] = useState<ImportIssue[]>([]);
+  const [destination, setDestination] = useState('');
+  const [format, setFormat] = useState<'json' | 'csv'>('json');
+  const [separator, setSeparator] = useState<CsvSeparator | ''>('');
+  const [decimal, setDecimal] = useState<CsvDecimal>('.');
+  const [csv, setCsv] = useState<ParsedTradeCsv>();
+  const [mapping, setMapping] = useState<TradeCsvMapping>({});
+  const [mappingNotice, setMappingNotice] = useState('');
+  const request = useRef<{fingerprint: string; path: string; payload: object} | null>(null);
+  const pending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const id = useId();
+  const physicalLine = (issue: ImportIssue) => issue.category === 'transactions' && issue.line && csv ?
+    {...issue, line: csv.rows[issue.line - 1]?.line ?? issue.line} : issue;
+  const formatErrors = validation.map(physicalLine);
+  const previewErrors = (preview?.errors ?? []).map(physicalLine);
+  const issues = [...formatErrors, ...previewErrors];
+  const nameInvalid = issues.some(issue => issue.category === 'name');
+  const batchInvalid = issues.some(issue => issue.category !== 'name');
+  const descriptions = [formatErrors.length && id + '-format', previewErrors.length && id + '-review'].filter(Boolean).join(' ');
+
+  function focusIssue(issue: ImportIssue) {
+    const field = formRef.current?.elements.namedItem(issue.category === 'name' ? 'account' : 'batch');
+    if (!(field instanceof HTMLElement)) return;
+    field.focus();
+    if (field instanceof HTMLTextAreaElement && format === 'csv' && issue.line) {
+      const lines = field.value.split('\n');
+      const start = lines.slice(0, issue.line - 1).reduce((offset, line) => offset + line.length + 1, 0);
+      field.setSelectionRange(start, start + (lines[issue.line - 1]?.length ?? 0));
+    }
+  }
+
+  function downloadErrors() {
+    const errors = [...formatErrors, ...previewErrors];
+    const url = URL.createObjectURL(new Blob([JSON.stringify({errors}, null, 2) + '\n'], {type: 'application/json'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'atlas-erros-importacao.json';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function readCsv() {
+    if (!formRef.current) return;
+    setError('');
+    setMappingNotice('');
+    setCsv(undefined);
+    try {
+      const parsed = parseTradeCsv(String(new FormData(formRef.current).get('batch') ?? ''), separator || undefined);
+      setCsv(parsed);
+      setMapping(defaultTradeMapping(parsed.headers));
+    } catch (failure) {setError((failure as Error).message);}
+  }
+
+  async function manageMapping(save: boolean) {
+    if (!csv || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    setMappingNotice('');
+    try {
+      const path = 'import-formats/csv/' + await tradeCsvSignature(csv);
+      const current: CsvImportFormat = {column_count: csv.headers.length, decimal, mapping};
+      const saved: CsvImportFormat | null = await api(path, save ? {
+        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(current),
+      } : undefined);
+      if (saved && !save) {
+        if (saved.column_count !== csv.headers.length) throw new Error('O formato guardado pertence a outro cabeçalho.');
+        setMapping(saved.mapping);
+        setDecimal(saved.decimal);
+        setPreview(undefined);
+        setValidation([]);
+      }
+      setMappingNotice(save ? 'Mapeamento guardado.' : saved ? 'Mapeamento carregado.' : 'Sem mapeamento guardado para este cabeçalho.');
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending.current) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setError('');
+    setResult(undefined);
+    setPreview(undefined);
+    setValidation([]);
+    let payload;
+    try {
+      const account = destination ? {} : {name: String(data.get('account')).trim()};
+      if (format === 'csv') {
+        if (!csv) throw new Error('Leia os cabeçalhos do CSV antes de validar o lote.');
+        payload = {...account, transactions: tradesFromCsv(csv, mapping, decimal, String(data.get('import-source') ?? '')), payments: []};
+      } else {
+        const input = JSON.parse(String(data.get('batch')));
+        if (!input || !Array.isArray(input.transactions) || !input.transactions.length ||
+            (input.payments !== undefined && !Array.isArray(input.payments))) throw new Error();
+        payload = {...account, transactions: input.transactions, payments: input.payments ?? []};
+      }
+    } catch (failure) {
+      setError(format === 'csv' ? (failure as Error).message :
+        'Introduza um lote JSON com a lista de transações e, opcionalmente, os dividendos recebidos.');
+      return;
+    }
+    const fingerprint = JSON.stringify([destination, payload]);
+    if (request.current?.fingerprint !== fingerprint) {
+      const path = destination ? 'portfolios/' + encodeURIComponent(destination) + '/imports' : 'portfolio-imports';
+      request.current = {fingerprint, path, payload: {...payload, request_id: crypto.randomUUID()}};
+    }
+    pending.current = true;
+    setBusy(true);
+    try {
+      const checked = await api(request.current.path + '/preview', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(request.current.payload),
+      });
+      setPreview(checked);
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.validation.length) {
+        setValidation(failure.validation.map(issue => {
+          const [, category, line, field] = issue.loc;
+          return {category: String(category ?? ''), line: typeof line === 'number' ? line + 1 : null,
+            field: typeof field === 'string' ? field : undefined, message: issue.msg};
+        }));
+      } else setError((failure as Error).message);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function confirm() {
+    if (!request.current || !preview || preview.errors.length || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const saved: ImportResult = await api(request.current.path, {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({...request.current.payload, preview_token: preview.preview_token})});
+      setResult(saved);
+      setPreview(undefined);
+      setCsv(undefined);
+      request.current = null;
+      formRef.current?.reset();
+      onImported?.(saved.id);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <section className="panel transaction-import">
+    <h2>Importação em lote</h2>
+    <details>
+      <summary>Importar transações e dividendos</summary>
+      <p>Ordene as operações mais antigas primeiro e preserve a ordem de execução dentro de cada dia.</p>
+      <form ref={formRef} onSubmit={submit} onChange={() => {setPreview(undefined); setValidation([]); setError(''); setMappingNotice('');}}>
+        <label>Destino da importação<select value={destination} disabled={busy} onChange={event => setDestination(event.target.value)}>
+          <option value="">Criar conta</option>{accounts.filter(account => !account.archived_at && account.id !== 'aggregated').map(account =>
+            <option key={account.id} value={account.id}>{account.name}</option>)}
+        </select></label>
+        {!destination && <label>Nome da nova conta<input name="account" required maxLength={80} readOnly={busy}
+          aria-invalid={nameInvalid || undefined} aria-describedby={nameInvalid ? descriptions : undefined}/></label>}
+        <label>Formato do lote<select value={format} disabled={busy} onChange={event => {
+          setFormat(event.target.value === 'csv' ? 'csv' : 'json'); setCsv(undefined);
+        }}><option value="json">JSON</option><option value="csv">CSV de transações</option></select></label>
+        {format === 'json' ? <label>Transações e dividendos em JSON<textarea key="json" name="batch" rows={6} required readOnly={busy}
+          aria-invalid={batchInvalid || undefined} aria-describedby={batchInvalid ? descriptions : undefined}
+          placeholder={'{"transactions":[...],"payments":[...]}'}/></label> : <>
+          <label>Transações em CSV<textarea key="csv" name="batch" rows={6} required readOnly={busy} maxLength={2_000_000}
+            aria-invalid={batchInvalid || undefined} aria-describedby={batchInvalid ? descriptions : undefined}
+            onChange={() => setCsv(undefined)}/></label>
+          <details><summary>Exemplos de CSV</summary>
+            <p>Use Compra ou Venda na coluna da operação. Pode importar uma quantidade negativa quando a linha indica explicitamente uma venda.</p>
+            <p>Vírgula entre campos e ponto decimal</p>
+            <pre>{'instrument_id,date,side,quantity,price,currency\nAMD.US,2026-01-02,BUY,1.25,223.47,USD'}</pre>
+            <p>Ponto e vírgula entre campos e vírgula decimal</p>
+            <pre>{'instrument_id;date;side;quantity;price;currency\nAMD.US;2026-01-02;BUY;1,25;223,47;USD'}</pre>
+          </details>
+          <label>Separador de campos<select value={separator} disabled={busy} onChange={event => {
+            setSeparator(event.target.value as CsvSeparator | ''); setCsv(undefined);
+          }}><option value="">Detetar automaticamente</option>{Object.entries(separatorLabels).map(([value, label]) =>
+            <option key={value} value={value}>{label}</option>)}</select></label>
+          <label>Separador decimal<select value={decimal} disabled={busy} onChange={event =>
+            setDecimal(event.target.value === ',' ? ',' : '.') }><option value=".">Ponto (1.25)</option>
+            <option value=",">Vírgula (1,25)</option></select></label>
+          <button type="button" disabled={busy} onClick={readCsv}>Ler cabeçalhos</button>
+          {csv && <fieldset><legend>Associar colunas</legend>
+            <p role="status">Separador de campos · {separatorLabels[csv.delimiter]}</p>
+            <dl>{csv.headers.map((header, index) => <div key={index}>
+              <dt>{index + 1}. {header || 'Sem título'}</dt><dd>{csv.rows[0].cells[index] || 'Vazio'}</dd>
+            </div>)}</dl>
+            {tradeCsvFields.map(field => <label key={field}>{csvLabels[field]}
+              <select value={mapping[field] ?? ''} disabled={busy} onChange={event => {
+                const selected = event.target.value;
+                setMapping(previous => ({...previous, [field]: selected === '' ? undefined : Number(selected)}));
+              }} required={requiredTradeFields.some(required => required === field)}>
+                <option value="">Escolher coluna</option>{csv.headers.map((header, index) =>
+                  <option key={index} value={index}>{index + 1}. {header || 'Sem título'}</option>)}
+              </select>
+            </label>)}
+            {mapping.external_reference !== undefined && <label>Origem padrão das referências
+              <input name="import-source" maxLength={80} readOnly={busy}/></label>}
+            <button type="button" disabled={busy} onClick={() => manageMapping(false)}>Carregar mapeamento</button>
+            <button type="button" disabled={busy || requiredTradeFields.some(field => mapping[field] === undefined)}
+              onClick={() => manageMapping(true)}>Guardar mapeamento</button>
+            {mappingNotice && <p role="status">{mappingNotice}</p>}
+          </fieldset>}
+        </>}
+        <button disabled={busy}>{busy ? 'A processar…' : 'Validar lote'}</button>
+        <button type="button" disabled={busy} onClick={() => {
+          formRef.current?.reset();
+          setPreview(undefined);
+          setValidation([]);
+          setError('');
+          setCsv(undefined);
+          setMapping({});
+          setMappingNotice('');
+          request.current = null;
+        }}>Limpar lote</button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      <Issues title="Erros de formato" rows={formatErrors} id={id + '-format'} focus={focusIssue}/>
+      {preview && <section aria-label="Pré-visualização da importação">
+        <p role="status">Operações validadas · {preview.ready.transactions}. Pagamentos validados · {preview.ready.payments}.</p>
+        <Issues title="Erros a corrigir" rows={previewErrors} id={id + '-review'} focus={focusIssue}/>
+        <Issues title="Possíveis duplicados" rows={preview.warnings.map(physicalLine)}/>
+        <button type="button" disabled={busy || Boolean(preview.errors.length)} onClick={confirm}>Confirmar importação</button>
+      </section>}
+      {(formatErrors.length > 0 || previewErrors.length > 0) && <button type="button" onClick={downloadErrors}>Descarregar erros</button>}
+      {result && <p role="status">{result.name} · Operações importadas · {result.transactions}. Dividendos importados · {result.payments}. {' '}
+        <Link href={'/portfolio?account=' + encodeURIComponent(result.id)}>Abrir Carteira</Link></p>}
+    </details>
+  </section>;
+}

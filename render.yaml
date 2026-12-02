@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: atlas-portfolio-lab
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /_preview/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: PREVIEW_USER
+        value: atlas
+      - key: PREVIEW_PASSWORD
+        generateValue: true

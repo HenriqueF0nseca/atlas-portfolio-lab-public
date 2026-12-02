@@ -1,0 +1,80 @@
+'use client';
+
+import {useEffect, useState} from 'react';
+import {api} from './api';
+import {chartAmount, chartDate} from './chartPresentation';
+
+type Quote = {
+  data: {price: string; as_of: string}[];
+  currency: string;
+  source: string;
+  delay: string;
+  stale?: boolean;
+  fetched_at?: string | null;
+  refresh_after_seconds?: number;
+  session?: {status: string; calendar?: string; shortened?: boolean; quote_state?: 'at_close' | 'delayed'};
+};
+
+const sessionStates: Record<string, string> = {
+  open: 'Sessão regular em curso',
+  closed: 'Sessão regular encerrada',
+  before_open: 'Sessão regular ainda por abrir',
+  holiday: 'Feriado da bolsa',
+  weekend: 'Fim de semana',
+};
+
+export default function LiveQuote({id, compact = false}: {id: string; compact?: boolean}) {
+  const [state, setState] = useState<{id: string; quote?: Quote; error?: string}>();
+  useEffect(() => {
+    let active = true;
+    let pending = false;
+    let timer: number | undefined;
+    async function refresh() {
+      if (pending || document.hidden) return;
+      clearTimeout(timer);
+      pending = true;
+      let seconds = 60;
+      try {
+        const quote: Quote = await api('instruments/' + encodeURIComponent(id) + '/quote');
+        seconds = quote.refresh_after_seconds ?? seconds;
+        if (active) setState({id, quote});
+      } catch (error) {
+        if (active) setState(previous => ({id, quote: previous?.id === id ? previous.quote : undefined,
+          error: (error as Error).message}));
+      } finally {
+        pending = false;
+        if (active) timer = window.setTimeout(refresh, seconds * 1000);
+      }
+    }
+    void refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [id]);
+  const current = state?.id === id ? state : undefined;
+  const quote = current?.quote;
+  const observation = quote?.data[0];
+  const session = quote?.session;
+  const sessionLabel = session && sessionStates[session.status];
+  return <section className={compact ? 'live-quote live-quote-compact' : 'panel live-quote'} aria-label="Última cotação">
+    <h2>Última cotação</h2>
+    {observation && quote ?
+      <><strong>{chartAmount(Number(observation.price), quote.currency)}</strong>
+        <dl className="quote-timestamps">
+          <div><dt>{session?.quote_state === 'at_close' ? 'Cotação no último fecho' : 'Observação do fornecedor'}</dt><dd><time dateTime={observation.as_of}>{chartDate(Date.parse(observation.as_of), true, true)}</time></dd></div>
+          {quote.fetched_at && <div><dt>Última consulta com dados</dt><dd><time dateTime={quote.fetched_at}>{chartDate(Date.parse(quote.fetched_at), true, true)}</time></dd></div>}
+        </dl>
+        <p className="muted">{quote.source}{quote.stale && ' · Cache desatualizada'} · Hora de Lisboa</p>
+        {sessionLabel && <p className="muted">{sessionLabel}{session?.shortened && ' · Sessão abreviada'}
+          {session?.quote_state === 'delayed' && ' · Última observação há mais de 20 minutos'}
+          {session?.calendar && ' · ' + session.calendar}</p>}
+        <p className="muted">{quote.delay}</p></> :
+      !current?.error && <p role="status">{quote ? 'Sem cotação disponível.' : 'A obter cotação…'}</p>}
+    {current?.error && <p className="muted" role="status">
+      {observation ? `Atualização indisponível. ${current.error}` : current.error}
+    </p>}
+  </section>;
+}

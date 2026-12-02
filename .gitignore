@@ -1,0 +1,18 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+__pycache__/
+.pytest_cache/
+.venv/
+work/
+attachments/
+test-results/
+playwright-report/
+*.tsbuildinfo
+
+.cache/
+
+# Codex session files are not project source.
+shared/

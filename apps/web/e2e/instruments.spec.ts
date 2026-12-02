@@ -1,0 +1,61 @@
+import {expect, test} from '@playwright/test';
+
+test('price ranges show the observed sessions and original currency even on an adjusted chart', async ({page}) => {
+  const path = '**/api/v1/instruments/RANGE.US';
+  await page.route(path, route => route.fulfill({json: {
+    id: 'RANGE.US', name: 'Ativo fictício', exchange: 'US', currency: 'USD',
+    market_session: {status: 'closed', timezone: 'America/New_York'},
+  }}));
+  await page.route(path + '/prices', route => route.fulfill({json: {
+    data: [{date: '2026-01-02', close: '100', adjusted_close: '68'}, {date: '2026-02-02', close: '120', adjusted_close: '75'}],
+    source: 'TEST ONLY', ranges: {
+      session: {date: '2026-02-02', low: '115', high: '124'},
+      trailing: {low: '94', high: '124', from: '2026-01-02', through: '2026-02-02', observations: 2, partial: true},
+    },
+  }}));
+  await page.goto('/instruments/RANGE.US');
+  const ranges = page.getByRole('region', {name: 'Amplitude de preço'});
+  await expect(ranges).toContainText(/115,00.*124,00/);
+  await expect(ranges).toContainText('America/New_York');
+  await expect(ranges).toContainText('52 semanas · Cobertura parcial');
+  await expect(ranges).toContainText('2 sessões com extremos');
+  await expect(ranges.locator('time[datetime="2026-01-02"]')).toBeVisible();
+  await page.getByRole('combobox', {name: 'Tipo de fecho'}).selectOption('adjusted');
+  await expect(ranges).toContainText(/94,00.*124,00/);
+});
+
+test('instrument views restore from the address and preserve portfolio context', async ({page}) => {
+  const path = '**/api/v1/instruments/TEST.US';
+  await page.route(path, route => route.fulfill({
+    json: {id: 'TEST.US', name: 'Ativo de teste', exchange: 'US', currency: 'USD'},
+  }));
+  await page.route(path + '/quote', route => route.fulfill({json: {data: []}}));
+  await page.route(path + '/intraday', route => route.fulfill({json: {data: [], currency: 'USD'}}));
+  await page.route('**/api/v1/watchlist', route => route.fulfill({json: []}));
+  let historyRequests = 0;
+  await page.route(path + '/prices', route => {
+    historyRequests += 1;
+    return route.fulfill({json: {data: []}});
+  });
+
+  await page.goto('/instruments/TEST.US?account=demo&currency=EUR&view=details');
+  await expect(page.getByRole('heading', {name: 'Ativo de teste'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Identificação'})).toBeVisible();
+  await expect(page.getByText('Sem cotação disponível.')).toBeVisible();
+  await expect(page.getByRole('link', {name: '← Carteira'})).toHaveAttribute('href', '/portfolio?account=demo&currency=EUR');
+  expect(historyRequests).toBe(0);
+
+  await page.getByRole('button', {name: 'Intradiário', exact: true}).click();
+  await expect(page).toHaveURL(/account=demo&currency=EUR&view=intraday$/);
+  await expect(page.getByText('Sem observações intradiárias disponíveis nos últimos sete dias.')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', {name: 'Dados do ativo', pressed: true})).toBeVisible();
+
+  await page.getByRole('button', {name: 'Histórico', exact: true}).click();
+  await expect(page).toHaveURL(/account=demo&currency=EUR$/);
+  await expect(page.getByText('Sem preços no intervalo.')).toBeVisible();
+  const closeType = page.getByRole('combobox', {name: 'Tipo de fecho', exact: true});
+  await closeType.selectOption('adjusted');
+  await expect(closeType).toHaveValue('adjusted');
+  expect(historyRequests).toBe(1);
+});
