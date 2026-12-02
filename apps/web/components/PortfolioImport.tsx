@@ -6,6 +6,7 @@ import {api, ApiError} from './api';
 import type {AccountOption} from './AccountSelect';
 import {defaultTradeMapping, parseTradeCsv, requiredTradeFields, tradeCsvFields, tradeCsvSignature, tradesFromCsv,
   type CsvDecimal, type CsvSeparator, type ParsedTradeCsv, type TradeCsvField, type TradeCsvMapping} from './tradeCsv';
+import {readXtbFile, resolveXtbListings, xtbTransactions} from './xtbImport';
 
 type ImportResult = {id: string; name: string; transactions: number; payments: number};
 type ImportIssue = {category: string; line: number | null; instrument?: string; field?: string; message: string};
@@ -37,18 +38,27 @@ export default function PortfolioImport({accounts = [], onImported}: {
   const [preview, setPreview] = useState<ImportPreview>();
   const [validation, setValidation] = useState<ImportIssue[]>([]);
   const [destination, setDestination] = useState('');
-  const [format, setFormat] = useState<'json' | 'csv'>('json');
+  const [format, setFormat] = useState<'json' | 'csv' | 'xtb'>('json');
   const [separator, setSeparator] = useState<CsvSeparator | ''>('');
   const [decimal, setDecimal] = useState<CsvDecimal>('.');
   const [csv, setCsv] = useState<ParsedTradeCsv>();
+  const [csvText, setCsvText] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [xtb, setXtb] = useState<Awaited<ReturnType<typeof readXtbFile>>>();
+  const [missingListings, setMissingListings] = useState<string[]>([]);
+  const [listingCodes, setListingCodes] = useState<Record<string, string>>({});
+  const [reviewedTrades, setReviewedTrades] = useState<ReturnType<typeof xtbTransactions>>([]);
   const [mapping, setMapping] = useState<TradeCsvMapping>({});
   const [mappingNotice, setMappingNotice] = useState('');
   const request = useRef<{fingerprint: string; path: string; payload: object} | null>(null);
   const pending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const id = useId();
-  const physicalLine = (issue: ImportIssue) => issue.category === 'transactions' && issue.line && csv ?
-    {...issue, line: csv.rows[issue.line - 1]?.line ?? issue.line} : issue;
+  const physicalLine = (issue: ImportIssue) => {
+    if (issue.category !== 'transactions' || !issue.line) return issue;
+    const row = format === 'xtb' ? xtb?.trades[issue.line - 1] : csv?.rows[issue.line - 1];
+    return {...issue, line: row?.line ?? issue.line};
+  };
   const formatErrors = validation.map(physicalLine);
   const previewErrors = (preview?.errors ?? []).map(physicalLine);
   const issues = [...formatErrors, ...previewErrors];
@@ -57,7 +67,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
   const descriptions = [formatErrors.length && id + '-format', previewErrors.length && id + '-review'].filter(Boolean).join(' ');
 
   function focusIssue(issue: ImportIssue) {
-    const field = formRef.current?.elements.namedItem(issue.category === 'name' ? 'account' : 'batch');
+    const field = formRef.current?.elements.namedItem(issue.category === 'name' ? 'account' : format === 'xtb' ? 'trade-file' : 'batch');
     if (!(field instanceof HTMLElement)) return;
     field.focus();
     if (field instanceof HTMLTextAreaElement && format === 'csv' && issue.line) {
@@ -87,6 +97,51 @@ export default function PortfolioImport({accounts = [], onImported}: {
       setCsv(parsed);
       setMapping(defaultTradeMapping(parsed.headers));
     } catch (failure) {setError((failure as Error).message);}
+  }
+
+  async function loadTradeFile(file: File) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setPreview(undefined);
+    setValidation([]);
+    setResult(undefined);
+    setError('');
+    setMappingNotice('');
+    setCsv(undefined);
+    setCsvText('');
+    setXtb(undefined);
+    setMissingListings([]);
+    setListingCodes({});
+    setReviewedTrades([]);
+    setFileName('');
+    request.current = null;
+    try {
+      if (/\.xlsx$/i.test(file.name)) {
+        setFormat('xtb');
+        setXtb(await readXtbFile(file));
+      } else if (/\.csv$/i.test(file.name)) {
+        setFormat('csv');
+        setSeparator('');
+        setDecimal('.');
+        if (file.size > 2_000_000) throw new Error('O ficheiro CSV pode ter até 2 MB.');
+        const source = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
+        setCsvText(source);
+        const parsed = parseTradeCsv(source);
+        const mapped = defaultTradeMapping(parsed.headers);
+        const amounts = parsed.rows.flatMap(row => [mapped.quantity, mapped.price, mapped.fees]
+          .flatMap(index => index === undefined ? [] : [row.cells[index]]));
+        if (amounts.some(value => value.includes(',')) && !amounts.some(value => value.includes('.'))) setDecimal(',');
+        setCsv(parsed);
+        setMapping(mapped);
+      } else throw new Error('Escolhe um ficheiro CSV ou um relatório Excel .xlsx da XTB.');
+      setFileName(file.name);
+    } catch (failure) {
+      setError(failure instanceof TypeError ? 'Não foi possível ler o CSV. Guarda o ficheiro em UTF-8.' : (failure as Error).message);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
   }
 
   async function manageMapping(save: boolean) {
@@ -126,12 +181,23 @@ export default function PortfolioImport({accounts = [], onImported}: {
     setResult(undefined);
     setPreview(undefined);
     setValidation([]);
+    pending.current = true;
+    setBusy(true);
     let payload;
     try {
       const account = destination ? {} : {name: String(data.get('account')).trim()};
       if (format === 'csv') {
         if (!csv) throw new Error('Leia os cabeçalhos do CSV antes de validar o lote.');
         payload = {...account, transactions: tradesFromCsv(csv, mapping, decimal, String(data.get('import-source') ?? '')), payments: []};
+      } else if (format === 'xtb') {
+        if (!xtb) throw new Error('Escolhe um relatório Excel da XTB.');
+        const symbols = [...new Set(xtb.trades.map(trade => trade.symbol))];
+        const {listings, missing} = await resolveXtbListings(symbols, listingCodes, api);
+        setMissingListings(missing);
+        if (missing.length) throw new Error('Confirma a listagem do Atlas para os códigos por identificar.');
+        const transactions = xtbTransactions(xtb, listings);
+        setReviewedTrades(transactions);
+        payload = {...account, transactions, payments: []};
       } else {
         const input = JSON.parse(String(data.get('batch')));
         if (!input || !Array.isArray(input.transactions) || !input.transactions.length ||
@@ -139,8 +205,10 @@ export default function PortfolioImport({accounts = [], onImported}: {
         payload = {...account, transactions: input.transactions, payments: input.payments ?? []};
       }
     } catch (failure) {
-      setError(format === 'csv' ? (failure as Error).message :
+      setError(format !== 'json' ? (failure as Error).message :
         'Introduza um lote JSON com a lista de transações e, opcionalmente, os dividendos recebidos.');
+      pending.current = false;
+      setBusy(false);
       return;
     }
     const fingerprint = JSON.stringify([destination, payload]);
@@ -148,8 +216,6 @@ export default function PortfolioImport({accounts = [], onImported}: {
       const path = destination ? 'portfolios/' + encodeURIComponent(destination) + '/imports' : 'portfolio-imports';
       request.current = {fingerprint, path, payload: {...payload, request_id: crypto.randomUUID()}};
     }
-    pending.current = true;
-    setBusy(true);
     try {
       const checked = await api(request.current.path + '/preview', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -181,6 +247,11 @@ export default function PortfolioImport({accounts = [], onImported}: {
       setResult(saved);
       setPreview(undefined);
       setCsv(undefined);
+      setCsvText('');
+      setXtb(undefined);
+      setFileName('');
+      setListingCodes({});
+      setReviewedTrades([]);
       request.current = null;
       formRef.current?.reset();
       onImported?.(saved.id);
@@ -205,14 +276,33 @@ export default function PortfolioImport({accounts = [], onImported}: {
         {!destination && <label>Nome da nova conta<input name="account" required maxLength={80} readOnly={busy}
           aria-invalid={nameInvalid || undefined} aria-describedby={nameInvalid ? descriptions : undefined}/></label>}
         <label>Formato do lote<select value={format} disabled={busy} onChange={event => {
-          setFormat(event.target.value === 'csv' ? 'csv' : 'json'); setCsv(undefined);
-        }}><option value="json">JSON</option><option value="csv">CSV de transações</option></select></label>
+          setFormat(event.target.value as typeof format);
+          setCsv(undefined); setCsvText(''); setXtb(undefined); setFileName('');
+          setMissingListings([]); setListingCodes({}); setReviewedTrades([]);
+        }}><option value="json">JSON</option><option value="csv">CSV de transações</option>
+          <option value="xtb">Excel da XTB</option></select></label>
+        <label>Carregar ficheiro de transações<input type="file" name="trade-file" accept=".csv,.xlsx" disabled={busy}
+          aria-describedby={format === 'xtb' && batchInvalid ? descriptions : undefined} onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (file) void loadTradeFile(file);
+          }}/></label>
+        {fileName && <p role="status">Ficheiro lido · <bdi>{fileName}</bdi></p>}
         {format === 'json' ? <label>Transações e dividendos em JSON<textarea key="json" name="batch" rows={6} required readOnly={busy}
           aria-invalid={batchInvalid || undefined} aria-describedby={batchInvalid ? descriptions : undefined}
-          placeholder={'{"transactions":[...],"payments":[...]}'}/></label> : <>
-          <label>Transações em CSV<textarea key="csv" name="batch" rows={6} required readOnly={busy} maxLength={2_000_000}
+          placeholder={'{"transactions":[...],"payments":[...]}'}/></label> : format === 'xtb' ? <>
+          <p>Usa o Excel da xStation com a folha Operações em numerário. São lidas as compras e vendas de ações e ETFs. Dividendos, movimentos de caixa e comissões ficam fora deste lote.</p>
+          {xtb && <p role="status">Compras e vendas lidas · {xtb.trades.length}. Outras linhas ignoradas · {xtb.ignored}.</p>}
+          {missingListings.length > 0 && <fieldset><legend>Confirmar listagens</legend>
+            <p>Pesquisa o ativo no Atlas e indica o código da listagem que corresponde ao relatório.</p>
+            {missingListings.map(symbol => <label key={symbol}>Listagem para {symbol}<input maxLength={80}
+              value={listingCodes[symbol] ?? ''} readOnly={busy} required
+              onChange={event => setListingCodes(previous => ({...previous, [symbol]: event.target.value}))}/></label>)}
+          </fieldset>}
+        </> : <>
+          <label>Transações em CSV<textarea key="csv" name="batch" rows={6} required readOnly={busy} maxLength={2_000_000} value={csvText}
             aria-invalid={batchInvalid || undefined} aria-describedby={batchInvalid ? descriptions : undefined}
-            onChange={() => setCsv(undefined)}/></label>
+            onChange={event => {setCsvText(event.target.value); setCsv(undefined); setFileName('');}}/></label>
           <details><summary>Exemplos de CSV</summary>
             <p>Use Compra ou Venda na coluna da operação. Pode importar uma quantidade negativa quando a linha indica explicitamente uma venda.</p>
             <p>Vírgula entre campos e ponto decimal</p>
@@ -250,13 +340,19 @@ export default function PortfolioImport({accounts = [], onImported}: {
             {mappingNotice && <p role="status">{mappingNotice}</p>}
           </fieldset>}
         </>}
-        <button disabled={busy}>{busy ? 'A processar…' : 'Validar lote'}</button>
+        <button disabled={busy || (format === 'xtb' && !xtb)}>{busy ? 'A processar…' : 'Validar lote'}</button>
         <button type="button" disabled={busy} onClick={() => {
           formRef.current?.reset();
           setPreview(undefined);
           setValidation([]);
           setError('');
           setCsv(undefined);
+          setCsvText('');
+          setXtb(undefined);
+          setFileName('');
+          setMissingListings([]);
+          setListingCodes({});
+          setReviewedTrades([]);
           setMapping({});
           setMappingNotice('');
           request.current = null;
@@ -266,6 +362,12 @@ export default function PortfolioImport({accounts = [], onImported}: {
       <Issues title="Erros de formato" rows={formatErrors} id={id + '-format'} focus={focusIssue}/>
       {preview && <section aria-label="Pré-visualização da importação">
         <p role="status">Operações validadas · {preview.ready.transactions}. Pagamentos validados · {preview.ready.payments}.</p>
+        {format === 'xtb' && <details><summary>Ver operações do relatório</summary>
+          <ul>{reviewedTrades.map(trade => <li key={trade.external_reference}>
+            <time dateTime={trade.date}>{trade.date}</time> · {trade.instrument_id} · {trade.side === 'BUY' ? 'Compra' : 'Venda'}
+            {' · '}{trade.quantity} × {trade.price} {trade.currency}
+          </li>)}</ul>
+        </details>}
         <Issues title="Erros a corrigir" rows={previewErrors} id={id + '-review'} focus={focusIssue}/>
         <Issues title="Possíveis duplicados" rows={preview.warnings.map(physicalLine)}/>
         <button type="button" disabled={busy || Boolean(preview.errors.length)} onClick={confirm}>Confirmar importação</button>

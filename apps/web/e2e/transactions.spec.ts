@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
+import {strToU8, zipSync} from 'fflate';
 
 test.beforeEach(async ({page}) => {
   await page.route(url => url.pathname === '/api/v1/portfolios', route => route.fulfill({json: [{id: 'demo', name: 'Demonstração'}]}));
@@ -315,6 +316,102 @@ test('CSV validation errors can be downloaded with the original physical line', 
   expect(report.errors).toMatchObject([{line: 3, field: 'currency'}]);
 });
 
+test('CSV upload reads the file and prepares its mapped operations', async ({page}) => {
+  await page.route('**/api/v1/portfolio-imports/preview', route => {
+    expect(route.request().postDataJSON().transactions).toEqual([
+      {instrument_id: 'AMD.US', date: '2026-01-02', side: 'BUY', quantity: '0.25', price: '223.47', currency: 'USD'},
+    ]);
+    return route.fulfill({json: {ready: {transactions: 1, payments: 0}, warnings: [], errors: []}});
+  });
+  await page.goto('/transactions?account=demo');
+  await expect(page.locator('.transaction-import select').first().locator('option')).toHaveCount(2);
+  await page.getByText('Importar transações e dividendos', {exact: true}).press('Enter');
+  await page.getByLabel('Nome da nova conta').fill('CSV fictício');
+  await page.getByLabel('Carregar ficheiro de transações').setInputFiles({
+    name: 'carteira.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('instrument_id;date;side;quantity;price;currency\nAMD.US;2026-01-02;BUY;0,25;223,47;USD'),
+  });
+  await expect(page.getByText('carteira.csv')).toBeVisible();
+  await page.getByRole('button', {name: 'Validar lote'}).click();
+  await expect(page.getByRole('region', {name: 'Pré-visualização da importação'})).toContainText('Operações validadas · 1');
+});
+
+function demoXtbWorkbook() {
+  const rows = [
+    ['Account', 'demo'],
+    ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount', 'Product'],
+    ['Stock sell', 'AMD.US', '2026-01-03 10:00:00', 'sale-test', 'CLOSE BUY 0.125/1 @ 224.75', '25', 'Stock'],
+    ['Dividend', 'AMD.US', '2026-01-03 09:00:00', 'div-test', '', '2', 'Stock'],
+    ['Stock purchase', 'AMD.US', '2026-01-02 10:00:00', 'buy-test', 'OPEN BUY 0.25/1 @ 223.47', '-50', 'Stock'],
+  ];
+  const sheet = rows.map((row, index) => {
+    const number = index + 1;
+    const cells = row.map((cell, column) => '<c r="' + 'ABCDEFG'[column] + number +
+      '" t="inlineStr"><is><t>' + cell + '</t></is></c>').join('');
+    return '<row r="' + number + '">' + cells + '</row>';
+  }).join('');
+  const spreadsheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const relationships = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  return Buffer.from(zipSync({
+    '[Content_Types].xml': strToU8('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'),
+    '_rels/.rels': strToU8('<Relationships xmlns="' + relationships + '"><Relationship Id="rId1" Type="' + office +
+      '/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
+    'xl/workbook.xml': strToU8('<workbook xmlns="' + spreadsheet + '" xmlns:r="' + office +
+      '"><sheets><sheet name="Cash Operations" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+    'xl/_rels/workbook.xml.rels': strToU8('<Relationships xmlns="' + relationships + '"><Relationship Id="rId1" Type="' + office +
+      '/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'),
+    'xl/worksheets/sheet1.xml': strToU8('<worksheet xmlns="' + spreadsheet + '"><sheetData>' + sheet + '</sheetData></worksheet>'),
+  }));
+}
+
+test('XTB Excel upload reviews the real workbook format before saving matching trades', async ({page}) => {
+  let preview: unknown;
+  let saves = 0;
+  await page.route('**/api/v1/instruments/metadata?*', route => route.fulfill({json: {
+    data: {'AMD.US': {id: 'AMD.US', currency: 'USD', instrument_type: 'Common Stock'}},
+  }}));
+  await page.route('**/api/v1/portfolio-imports/preview', route => {
+    preview = route.request().postDataJSON();
+    expect(preview).toMatchObject({name: 'XTB fictícia', payments: [], transactions: [
+      {instrument_id: 'AMD.US', side: 'BUY', quantity: '0.25', price: '223.47', currency: 'USD', external_reference: 'buy-test'},
+      {instrument_id: 'AMD.US', side: 'SELL', quantity: '0.125', price: '224.75', currency: 'USD', external_reference: 'sale-test'},
+    ]});
+    return route.fulfill({json: {ready: {transactions: 2, payments: 0}, warnings: [], errors: [], preview_token: 'review-test'}});
+  });
+  await page.route('**/api/v1/portfolio-imports', route => {
+    saves++;
+    expect(route.request().postDataJSON()).toEqual({...preview as object, preview_token: 'review-test'});
+    return route.fulfill({json: {id: 'xtb-demo', name: 'XTB fictícia', transactions: 2, payments: 0}});
+  });
+  await page.goto('/transactions?account=demo');
+  await expect(page.locator('.transaction-import select').first().locator('option')).toHaveCount(2);
+  await page.getByText('Importar transações e dividendos', {exact: true}).press('Enter');
+  await page.getByLabel('Nome da nova conta').fill('XTB fictícia');
+  const file = page.getByLabel('Carregar ficheiro de transações');
+  await file.setInputFiles({
+    name: 'relatorio.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('Excel inválido'),
+  });
+  await expect(page.getByRole('alert').filter({hasText: 'Não foi possível ler o Excel'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Validar lote'})).toBeDisabled();
+  await file.setInputFiles({
+    name: 'relatorio.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: demoXtbWorkbook(),
+  });
+  await expect(page.getByText(/Compras e vendas lidas · 2.*Outras linhas ignoradas · 1/)).toBeVisible();
+  await page.getByRole('button', {name: 'Validar lote'}).click();
+  const review = page.getByRole('region', {name: 'Pré-visualização da importação'});
+  await review.getByText('Ver operações do relatório', {exact: true}).click();
+  await expect(review.getByText(/AMD\.US · Compra · 0\.25 × 223\.47 USD/)).toBeVisible();
+  expect(saves).toBe(0);
+  await review.getByRole('button', {name: 'Confirmar importação'}).click();
+  await expect(page.getByText(/Operações importadas · 2/)).toBeVisible();
+  expect(saves).toBe(1);
+});
+
 test('CSV mapping is restored for the same headers and separator', async ({page}) => {
   let stored: {path: string; config: unknown} | undefined;
   await page.route('**/api/v1/import-formats/csv/*', route => {
@@ -328,7 +425,8 @@ test('CSV mapping is restored for the same headers and separator', async ({page}
   });
   const load = async (quantity: string) => {
     await page.goto('/transactions?account=demo');
-    await page.getByText('Importar transações e dividendos', {exact: true}).click();
+    await expect(page.locator('.transaction-import select').first().locator('option')).toHaveCount(2);
+    await page.getByText('Importar transações e dividendos', {exact: true}).press('Enter');
     await page.getByLabel('Formato do lote').selectOption('csv');
     await page.getByLabel('Transações em CSV').fill(
       'Symbol;date;side;quantity;price;currency\nAMD.US;2026-01-02;BUY;' + quantity + ';223,47;USD');

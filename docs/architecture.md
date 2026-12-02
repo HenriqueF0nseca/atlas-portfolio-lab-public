@@ -17,6 +17,8 @@ A reversão de um lote começa com `GET /api/v1/portfolios/{pid}/imports/{reques
 
 As configurações de CSV guardam a assinatura do cabeçalho e do separador, os índices das colunas e a convenção decimal. Os ficheiros e os dados das operações ficam fora da configuração guardada. As importações podem incluir `import_source` e `external_reference` por transação ou pagamento. A mesma referência ativa na mesma conta e origem bloqueia a linha. Coincidências de valores sem uma referência comum aparecem como avisos na pré-visualização e ficam disponíveis para confirmação.
 
+Em **Transações → Importar transações e dividendos**, o seletor lê ficheiros CSV UTF-8 ou relatórios Excel `.xlsx` da xStation com a folha **Operações em numerário**. O Atlas lê o ficheiro no navegador e envia apenas os campos necessários das operações para a validação do lote. Para o Excel da XTB, lê as compras e vendas de ações e ETFs, preserva a referência de execução e consulta a moeda da listagem no catálogo. Códigos sem correspondência exata pedem confirmação. Dividendos, movimentos de caixa, comissões e derivados ficam fora deste lote. As operações só entram na carteira depois da pré-visualização e confirmação. [Exportação do histórico na xStation](https://www.xtb.com/pt/centro-de-ajuda/nossas-plataformas-6/historico-de-transacoes-e-operacoes-em-dinheiro-web-e-aplicacao-movel)
+
 # Isolamento por titular
 
 O preview usa um titular autenticado no gateway. Uma conta Atlas organiza lançamentos desse titular. O modo isolado seleciona um par de origens Web/API para cada titular autenticado. Cada par usa uma base PostgreSQL própria e um papel PostgreSQL exclusivo sem acesso às bases dos outros titulares.
