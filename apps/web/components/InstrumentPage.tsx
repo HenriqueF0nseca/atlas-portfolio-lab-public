@@ -6,6 +6,7 @@ import {useEffect, useState} from 'react';
 import {api, ApiError} from './api';
 import Chart from './Chart';
 import LiveQuote from './LiveQuote';
+import PriceAlerts from './PriceAlerts';
 import IntradayChart from './IntradayChart';
 import {portfolioLink} from './portfolioLinks';
 import ViewState from './ViewState';
@@ -152,6 +153,7 @@ export default function InstrumentPage({id, account, currency, initialView}: {
         </div>
       </PageHeading>
       <LiveQuote id={id} compact/>
+      {instrument && <PriceAlerts id={id} currency={instrument.currency}/>}
     </div>
     {detailError && <ViewState kind="error" title="Identificação indisponível"><p>{detailError}</p>
       <button type="button" onClick={() => setDetailsAttempt(value => value + 1)}>Repetir identificação</button>

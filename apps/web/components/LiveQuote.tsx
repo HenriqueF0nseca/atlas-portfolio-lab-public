@@ -15,7 +15,7 @@ type Quote = {
   session?: {status: string; calendar?: string; shortened?: boolean; quote_state?: 'at_close' | 'delayed'};
 };
 
-const sessionStates: Record<string, string> = {
+export const quoteSessionLabels: Record<string, string> = {
   open: 'Sessão regular em curso',
   closed: 'Sessão regular encerrada',
   before_open: 'Sessão regular ainda por abrir',
@@ -58,7 +58,7 @@ export default function LiveQuote({id, compact = false}: {id: string; compact?: 
   const quote = current?.quote;
   const observation = quote?.data[0];
   const session = quote?.session;
-  const sessionLabel = session && sessionStates[session.status];
+  const sessionLabel = session && quoteSessionLabels[session.status];
   return <section className={compact ? 'live-quote live-quote-compact' : 'panel live-quote'} aria-label="Última cotação">
     <h2>Última cotação</h2>
     {observation && quote ?

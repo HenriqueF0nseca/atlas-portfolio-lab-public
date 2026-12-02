@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {useEffect, useRef, useState, type KeyboardEvent, type RefObject} from 'react';
 import {api} from './api';
 import LiveQuote from './LiveQuote';
+import PriceAlerts from './PriceAlerts';
 import ViewState from './ViewState';
 import {useInstrumentSearch, type Instrument} from './useInstrumentSearch';
 import {usePageQuery} from './usePageQuery';
@@ -208,9 +209,14 @@ export function Search() {
   </MarketPage>;
 }
 
+const watchlistOrders = {name: 'Nome', id: 'Símbolo', exchange: 'Bolsa', currency: 'Moeda'} as const;
+
 export function Watchlist() {
+  const {query, update} = usePageQuery();
+  const filter = query.get('filtro') ?? '';
+  const requestedOrder = query.get('ordem') ?? '';
+  const order = Object.hasOwn(watchlistOrders, requestedOrder) ? requestedOrder as keyof typeof watchlistOrders : 'name';
   const [items, setItems] = useState<Instrument[]>();
-  const [filter, setFilter] = useState('');
   const [quote, setQuote] = useState<Instrument>();
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
@@ -239,12 +245,19 @@ export function Watchlist() {
 
   const term = filter.trim().toLocaleLowerCase('pt-PT');
   const visible = items?.filter(item => (item.name + ' ' + item.id).toLocaleLowerCase('pt-PT').includes(term))
-    .sort((left, right) => left.name.localeCompare(right.name, 'pt-PT')) ?? [];
+    .sort((left, right) => left[order].localeCompare(right[order], 'pt-PT') || left.id.localeCompare(right.id, 'pt-PT')) ?? [];
   return <MarketPage view="watchlist">
     <section className="market-results" aria-label="Ativos em acompanhamento">
       <div className="market-tools">
-        {items?.length ? <label>Filtrar watchlist<input value={filter} placeholder="Nome ou ticker"
-          onChange={event => setFilter(event.target.value)}/></label> : null}
+        {Boolean(items?.length) && <>
+          <label>Filtrar watchlist<input value={filter} placeholder="Nome ou ticker"
+            onChange={event => update({filtro: event.target.value || undefined}, true)}/></label>
+          <label>Ordenar watchlist<select value={order} onChange={event => update({
+            ordem: event.target.value === 'name' ? undefined : event.target.value,
+          })}>
+            {Object.entries(watchlistOrders).map(([field, label]) => <option key={field} value={field}>{label}</option>)}
+          </select></label>
+        </>}
         <Link className="button market-add" href="/search">Pesquisar ativos</Link>
       </div>
       {error && <ViewState kind="error" title="Watchlist indisponível"><p>{error}</p>
@@ -255,7 +268,8 @@ export function Watchlist() {
           <button aria-expanded={quote?.id === item.id} onClick={() => setQuote(quote?.id === item.id ? undefined : item)}>Cotação</button>
           <button disabled={Boolean(pending)} aria-label={'Remover ' + item.name} title="Remover da watchlist" onClick={() => remove(item)}>×</button>
         </div>}
-        expanded={item => quote?.id === item.id && <div className="watch-quote"><LiveQuote id={item.id} compact/></div>}/>
+        expanded={item => quote?.id === item.id && <div className="watch-quote"><LiveQuote id={item.id} compact/>
+          <PriceAlerts id={item.id} currency={item.currency}/></div>}/>
         : <ViewState kind="empty" title={items.length ? 'Nenhum ativo corresponde ao filtro.' : 'Ainda não adicionaste ativos à watchlist.'}/>}
     </section>
   </MarketPage>;

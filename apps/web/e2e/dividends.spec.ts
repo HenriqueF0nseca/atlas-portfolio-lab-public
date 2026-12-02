@@ -78,10 +78,11 @@ test('dividend views distinguish dates, totals and partial coverage on a respons
   await expect(grid.getByRole('button')).toHaveCount(12);
   const layout = await grid.evaluate(element => ({
     fits: element.scrollWidth <= element.clientWidth,
+    width: element.clientWidth,
     rows: new Set([...element.children].map(month => month.getBoundingClientRect().top)).size,
   }));
   expect(layout.fits).toBe(true);
-  expect(layout.rows).toBe(page.viewportSize()!.width === 390 ? 4 : 1);
+  expect(layout.rows).toBe(layout.width >= 680 ? 1 : layout.width >= 360 ? 2 : 4);
   const total = page.locator('.dividend-totals');
   await expect(total).toContainText('5,00');
   await expect(page.getByRole('note', {name: 'Cobertura dos dados'})).toContainText('MISSING.US');

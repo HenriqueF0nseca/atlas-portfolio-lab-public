@@ -133,6 +133,7 @@ test('historical ETF exposure leaves earlier dates unclassified and retries afte
       profiles: day < firstSnapshot ? {} : {
         'FUND.XETRA': {kind: 'ETF', observed_on: firstSnapshot, holdings: [{ticker: 'PART.US', weight: '100'}]},
       },
+      listings: {'PART.US': {currency: 'USD', kind: 'Common Stock'}},
       stale: [], unavailable: day < firstSnapshot ? ['FUND.XETRA'] : [], source: 'FIXTURE FICTÍCIA',
     }});
   });

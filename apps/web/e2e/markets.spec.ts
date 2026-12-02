@@ -58,7 +58,14 @@ test('market navigation opens the watchlist and filters its assets', async ({pag
   await expect(navigation.getByRole('link', {name: 'Watchlist'})).toHaveAttribute('aria-current', 'page');
   const assets = page.getByRole('list', {name: 'Ativos'});
   await expect(assets.getByRole('listitem')).toHaveCount(2);
+  await expect(assets.getByRole('listitem').first()).toContainText('Example Fund');
+  await page.getByRole('combobox', {name: 'Ordenar watchlist'}).selectOption('exchange');
+  await expect(assets.getByRole('listitem').first()).toContainText('Example Stock');
   await page.getByRole('textbox', {name: 'Filtrar watchlist'}).fill('stock');
+  await expect(page).toHaveURL(/filtro=stock/);
+  await page.reload();
+  await expect(page.getByRole('combobox', {name: 'Ordenar watchlist'})).toHaveValue('exchange');
+  await expect(page.getByRole('textbox', {name: 'Filtrar watchlist'})).toHaveValue('stock');
   await expect(assets.getByRole('listitem')).toHaveCount(1);
   await expect(assets.getByRole('link', {name: /STOCK.US/})).toBeVisible();
   const row = assets.getByRole('listitem');
@@ -67,6 +74,34 @@ test('market navigation opens the watchlist and filters its assets', async ({pag
   await expect(row.getByText(/12,50/)).toBeVisible();
   await row.getByRole('button', {name: 'Cotação'}).click();
   await expect(row.getByText(/12,50/)).toHaveCount(0);
+});
+
+test('watchlist stores a price threshold and distinguishes delayed quotes from a reached threshold', async ({page}) => {
+  await page.route('**/api/v1/watchlist', route => route.fulfill({json: [
+    {id: 'STOCK.US', name: 'Example Stock', exchange: 'US', currency: 'USD'},
+  ]}));
+  await page.route('**/api/v1/instruments/STOCK.US/quote', route => route.fulfill({json: {data: [], currency: 'USD'}}));
+  let threshold = '';
+  let delayed = false;
+  await page.route('**/api/v1/price-alerts/STOCK.US/above', async route => {
+    threshold = route.request().postDataJSON().threshold;
+    await route.fulfill({json: {direction: 'above', threshold}});
+  });
+  await page.route('**/api/v1/price-alerts/STOCK.US/check', route => route.fulfill({json: {
+    currency: 'USD', status: threshold ? delayed ? 'delayed' : 'available' : 'empty', market_status: 'open',
+    alerts: threshold ? [{direction: 'above', threshold, currency: 'USD', met: delayed ? null : true}] : [],
+  }}));
+  await page.goto('/watchlist');
+  await page.getByRole('button', {name: 'Cotação', exact: true}).click();
+  await page.getByText('Alertas de preço', {exact: true}).press('Enter');
+  await page.getByLabel('Preço-alvo em USD').fill('12.50');
+  await page.getByRole('button', {name: 'Guardar limite de preço'}).click();
+  await expect(page.getByText('Limite atingido na observação.')).toBeVisible();
+  expect(Number(threshold)).toBe(12.5);
+  delayed = true;
+  await page.getByRole('button', {name: 'Verificar cotações'}).click();
+  await expect(page.getByText('Cotação atrasada ou em cache desatualizada.')).toBeVisible();
+  await expect(page.getByText('Limite atingido na observação.')).toHaveCount(0);
 });
 
 test('search gives the provider error a retry action and distinguishes an empty result', async ({page}) => {

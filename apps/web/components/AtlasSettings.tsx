@@ -24,7 +24,7 @@ const outcomes: Record<string, string> = {
   invalid_data: 'Resposta inválida',
 };
 
-export default function AtlasSettings() {
+export default function AtlasSettings({hostedAccess}: {hostedAccess: boolean}) {
   const [accounts, setAccounts] = useState<AccountOption[]>();
   const [accountError, setAccountError] = useState('');
   const [health, setHealth] = useState<'pending' | 'online' | 'offline'>('pending');
@@ -100,6 +100,7 @@ export default function AtlasSettings() {
 
   return <>
     <h1>Definições</h1>
+    {hostedAccess && <p><a href="/acesso">Gerir o meu acesso</a></p>}
     <div className="settings-layout">
     <section className="panel">
       <h2>Contas da carteira</h2>

@@ -76,3 +76,15 @@ test('traces an ADR and overlapping two-fund chains without assigning missing we
   expect(groups.find(group => group.label === 'Sem classificação')?.amount).toBe(260);
   expect(exposureCsv(groups, 'USD', '2026-02-03')).toContain('"FIRST.US > SECOND.US","2026-02-01 > 2026-02-02"');
 });
+
+test('exposure groups identified equities and reserves unknown or non-equity constituents', () => {
+  const groups = allocationGroups('holdings', {'FUND.US': '200', 'UNVERIFIED.US': '60'}, {
+    'BOND.US': {currency: 'USD', kind: 'Bond'},
+  }, {'FUND.US': {kind: 'ETF', holdings: [
+    {ticker: 'CASH.USD', weight: '10'},
+    {ticker: 'BOND.US', weight: '20', sector: 'Government', industry: 'Sovereign Bonds'},
+    {ticker: 'EQUITY.US', weight: '30', sector: 'Technology', industry: 'Semiconductors'},
+  ]}});
+  expect(groups.map(({label, amount}) => [label, amount])).toEqual([['Sem classificação', 200], ['EQUITY.US', 60]]);
+  expect(groups[1]).toMatchObject({direct: 0, indirect: 60});
+});

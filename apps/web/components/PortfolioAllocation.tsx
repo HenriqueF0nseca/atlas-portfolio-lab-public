@@ -47,14 +47,15 @@ const definitions: Record<Mode, string> = {
   capitalization: 'Classes relativas da EODHD, de Mega a Micro, aplicadas à componente acionista reportada dos ETFs.',
 };
 
-function Allocation({valuations, listings, value, currency, account, controls, loading, error, retry, asOf, evaluatedOn}: {
+function Allocation({valuations, listings, value, currency, account, controls, loading, error, retry, asOf, evaluatedOn, deepDive}: {
   valuations?: Record<string, string>; listings?: Record<string, Listing>; value?: string;
   currency: string; account: string; controls: React.ReactNode; loading: boolean; error?: string; retry: () => void;
-  asOf?: string; evaluatedOn?: string;
+  asOf?: string; evaluatedOn?: string; deepDive: boolean;
 }) {
   const {query, update} = usePageQuery();
   const requestedMode = query.get('agrupamento');
-  const mode: Mode = requestedMode && Object.hasOwn(allocationModes, requestedMode) ? requestedMode as Mode : 'positions';
+  const selectedMode = requestedMode && Object.hasOwn(allocationModes, requestedMode) ? requestedMode as Mode : 'positions';
+  const mode: Mode = deepDive ? 'holdings' : selectedMode;
   const expanded = query.get('grupo');
   const [profileResult, setProfileResult] = useState<{key: string; data?: Profiles; error?: string}>();
   const [exchanges, setExchanges] = useState<{data?: Record<string, string>; source?: string; fetched_at?: string; stale?: boolean; error?: string}>();
@@ -105,6 +106,7 @@ function Allocation({valuations, listings, value, currency, account, controls, l
     profile.holdings.flatMap(holding => holding.name ? [[holding.ticker, holding.name] as const] : [])));
   const unclassified = segments.find(segment => segment.label === 'Sem classificação');
   const known = segments.filter(segment => segment.label !== 'Sem classificação');
+  const unknownPercent = unclassified ? unclassified.end - unclassified.start : 0;
   const weight = (segment: {start: number; end: number}) => (segment.end - segment.start)
     .toLocaleString('pt-PT', {maximumFractionDigits: 1}) + '%';
   const toggleGroup = (label: string) => update({grupo: expanded === label ? undefined : label});
@@ -125,17 +127,17 @@ function Allocation({valuations, listings, value, currency, account, controls, l
   }
 
   return <section className="panel portfolio-allocation" id="atribuicao">
-    <div className="investment-filters">{controls}<label>Agrupar por
+    <div className="investment-filters">{controls}{!deepDive && <label>Agrupar por
       <select value={mode} onChange={event => update({
         agrupamento: event.target.value === 'positions' ? undefined : event.target.value, grupo: undefined,
       })}>
         {Object.entries(allocationModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
-    </label></div>
+    </label>}</div>
     {loading ? <p role="status">A obter alocação…</p> : error ? <div className="error">
       <p role="alert">{error}</p><button type="button" onClick={retry}>Tentar novamente</button>
     </div> : <>
-    <h2>Atribuição</h2>
+    <h2>{deepDive ? 'Exposição por empresa' : 'Atribuição'}</h2>
     <div className="allocation-layout">
     <div><div className="portfolio-ring">
       {segments.length > 0 && <svg className="allocation-ring-slices" viewBox="0 0 100 100" role="group" aria-label="Fatias da atribuição">
@@ -167,6 +169,12 @@ function Allocation({valuations, listings, value, currency, account, controls, l
     <p className="muted">{definitions[mode]}</p>
     {mode === 'holdings' && <p className="muted">Até {fundDepth} níveis de fundos com composição observada. Cadeias cíclicas ou incompletas ficam sem classificação.</p>}
     {mode === 'holdings' && total > 0 && current?.data && <>
+      {deepDive && <figure aria-label="Cobertura da exposição">
+        <figcaption>Cobertura da exposição</figcaption>
+        <p>{weight({start: unknownPercent, end: 100})} identificados</p>
+        <p>{weight({start: 0, end: unknownPercent})} sem classificação</p>
+        {evaluatedOn && <p className="muted">Avaliação de <time dateTime={evaluatedOn}>{evaluatedOn}</time> · {currency}</p>}
+      </figure>}
       <figure aria-label="Concentração por ativo">
         <figcaption>Concentração por ativo</figcaption>
         {[[known[0]?.amount ?? 0, 'Maior ativo'], [known.slice(0, 5).reduce((sum, row) => sum + row.amount, 0), 'Cinco maiores'],
@@ -230,6 +238,8 @@ function Allocation({valuations, listings, value, currency, account, controls, l
           account={account} currency={currency} asOf={evaluatedOn}/>
       </>}
       {expanded === label && mode === 'sector' && <p>Direto · {format.format(direct)} · Via ETF · {format.format(indirect)}</p>}
+      {expanded === label && mode === 'holdings' && label !== 'Sem classificação' &&
+        <p>Direta · {format.format(direct)} · Via ETF · {format.format(indirect)}</p>}
       {expanded === label && mode === 'holdings' && paths.some(path => path.funds.length > 0) && <details>
         <summary>Cadeias de fundos ({paths.filter(path => path.funds.length > 0).length})</summary>
         {label !== 'Sem classificação' && paths.filter(path => path.funds.length > 0).length > 1 &&
@@ -252,8 +262,8 @@ function Allocation({valuations, listings, value, currency, account, controls, l
   </section>;
 }
 
-export default function PortfolioAnalysis({account = 'aggregated', initialCurrency = 'USD'}: {
-  account?: string; initialCurrency?: string;
+export default function PortfolioAnalysis({account = 'aggregated', initialCurrency = 'USD', deepDive = false}: {
+  account?: string; initialCurrency?: string; deepDive?: boolean;
 }) {
   const {query, update} = usePageQuery();
   const selectedCurrency = query.get('currency');
@@ -273,14 +283,19 @@ export default function PortfolioAnalysis({account = 'aggregated', initialCurren
     return () => { active = false; };
   }, [account, currency, asOf, key]);
   const valuation = result?.key === key ? result.valuation : undefined;
+  const context = new URLSearchParams({account, currency, ...(asOf ? {as_of: asOf} : {})});
+  const route = deepDive ? '/deep-dive' : '/analysis';
   return <>
-    <PageHeading title="Análise" back={portfolioLink('/portfolio', account, currency)}/>
+    <PageHeading title={deepDive ? 'Deep Dive' : 'Análise'}
+      back={deepDive ? '/analysis?' + context : portfolioLink('/portfolio', account, currency)}>
+      {!deepDive && <Link className="button" href={'/deep-dive?' + context}>Abrir Deep Dive</Link>}
+    </PageHeading>
 
     <Allocation account={account} currency={currency} valuations={valuation?.positions} listings={result?.listings}
       evaluatedOn={valuation?.data.at(-1)?.date}
       value={valuation?.data.at(-1)?.value} loading={result?.key !== key} error={result?.error}
-      retry={() => setAttempt(value => value + 1)} asOf={asOf}
-      controls={<><AccountRouteSelect account={account} route="/analysis" currency={currency}/>
+      retry={() => setAttempt(value => value + 1)} asOf={asOf} deepDive={deepDive}
+      controls={<><AccountRouteSelect account={account} route={route} currency={currency}/>
         <label>Moeda de avaliação<select value={currency} onChange={event => update({currency: event.target.value})}>
           {displayCurrencies.map(unit => <option key={unit}>{unit}</option>)}
         </select></label>
@@ -288,10 +303,10 @@ export default function PortfolioAnalysis({account = 'aggregated', initialCurren
           onChange={event => update({as_of: event.target.value || undefined})}/></label>
         {asOf && <button type="button" onClick={() => update({as_of: undefined})}>Voltar a hoje</button>}
       </>}/>
-    <section className="panel">
+    {!deepDive && <section className="panel">
       <AllocationCosts key={'costs:' + key} account={account} currency={currency} asOf={asOf}/>
       <AllocationContributions key={key} account={account} currency={currency} end={asOf ?? new Date().toISOString().slice(0, 10)}/>
       <CompareEtfs/>
-    </section>
+    </section>}
   </>;
 }

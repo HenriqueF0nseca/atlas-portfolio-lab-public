@@ -21,6 +21,8 @@ from .import_limits import ImportBodyLimit
 from .instrument_routes import router as instrument_routes_router
 from .market_refresh import MarketRefresh
 from .manual_wealth import router as manual_wealth_router
+from .personal_cash import router as personal_cash_router
+from .price_alerts import router as price_alerts_router
 from .market_services import daily_fx, get_prices, provider, twelve_data
 from .operations_routes import operations_router
 from .payment_notifications import router as notifications_router
@@ -29,6 +31,7 @@ from .planning import router as planning_router
 from .portfolio_import_routes import router as portfolio_import_routes_router
 from .portfolio_routes import router as portfolio_router
 from .private_access import PrivateWorkspaceMiddleware, router as access_router
+from .workspaces import workspace
 from .provider import ProviderDataError, ProviderError, ProviderNoCoverageError
 from .telemetry import request_event
 from .trade_routes import router as trade_routes_router
@@ -94,7 +97,12 @@ requests=defaultdict(deque)
 
 @app.middleware('http')
 async def limit(request:Request, call_next):
-    key=request.client.host
+    name = workspace.get()
+    key = request.client.host
+    if name:
+        key = ('workspace', name)
+    elif getattr(request.state, 'owner', False):
+        key = ('owner',)
     queue=requests[key]
     now=time.monotonic()
     while queue and queue[0] < now-60:
@@ -166,6 +174,8 @@ app.include_router(portfolio_import_routes_router)
 app.include_router(dividend_routes_router)
 app.include_router(planning_router)
 app.include_router(manual_wealth_router)
+app.include_router(personal_cash_router)
+app.include_router(price_alerts_router)
 app.include_router(notifications_router)
 app.include_router(access_router)
 app.add_middleware(PrivateWorkspaceMiddleware)

@@ -27,6 +27,13 @@ test('any visitor can create and use an independent private account', async ({br
     }
     expect(ids[0]).not.toBe(ids[1]);
     expect((await second.request.get(`/api/v1/portfolios/${ids[0]}/transactions`)).status()).toBe(404);
+    await second.goto('/settings');
+    await second.getByRole('link', {name: 'Gerir o meu acesso'}).click();
+    await second.getByRole('link', {name: 'Código de recuperação'}).click();
+    await second.getByLabel('Palavra-passe atual').fill('friend-test-only-password');
+    await second.getByRole('button', {name: 'Gerar código'}).click();
+    await expect(second.getByRole('heading', {name: 'Guarda o código de recuperação'})).toBeVisible();
+    await expect(second.getByLabel('Código de recuperação')).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
   } finally {
     await context.close();
   }

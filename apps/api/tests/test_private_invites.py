@@ -1,12 +1,14 @@
 import base64
 import re
+from collections import deque
+from time import monotonic
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from atlas.db import engine, seed
-from atlas.main import app
+from atlas.main import app, requests
 from atlas.private_access import SESSION_COOKIE, digest
 from atlas.workspaces import quoted_schema
 
@@ -14,6 +16,58 @@ from atlas.workspaces import quoted_schema
 ORIGIN = 'https://atlas.example.test'
 OWNER_PASSWORD = 'owner-password-only-for-test'
 GUEST_PASSWORD = 'guest-password-only-for-test'
+
+
+def test_guest_recovery_and_owner_revocation_preserve_workspace(monkeypatch):
+    monkeypatch.setenv('ATLAS_INVITES', '1')
+    monkeypatch.setenv('ATLAS_PUBLIC_SIGNUP', '1')
+    monkeypatch.setenv('PREVIEW_USER', 'atlas')
+    monkeypatch.setenv('PREVIEW_PASSWORD', OWNER_PASSWORD)
+    name = f'recovery-{uuid4().hex[:12]}'
+    origin = {'Origin': ORIGIN}
+    root = '/api/v1/portfolios'
+    original = {'username': name, 'password': GUEST_PASSWORD}
+    owner = {'Authorization': 'Basic ' + base64.b64encode(f'atlas:{OWNER_PASSWORD}'.encode()).decode()}
+    try:
+        with TestClient(app, base_url=ORIGIN) as first, TestClient(app, base_url=ORIGIN) as second:
+            assert 'href="/recuperar"' in first.get('/entrar').text
+            assert first.post('/registar', data=original, headers=origin, follow_redirects=False).status_code == 303
+            assert second.post('/entrar', data=original, headers=origin, follow_redirects=False).status_code == 303
+            ids = first.get(root).json()
+            issue = '/acesso/recuperacao'
+            assert first.post(issue, data={'password': GUEST_PASSWORD}).status_code == 403
+            assert first.post(issue, data={'password': 'wrong'}, headers=origin).status_code == 403
+            assert first.post('/acesso/utilizadores', data={'username': name, 'action': 'suspend'}, headers=origin).status_code == 403
+            codes = []
+            for _ in range(2):
+                result = first.post(issue, data={'password': GUEST_PASSWORD}, headers=origin)
+                assert result.headers['Cache-Control'] == 'no-store'
+                codes.append(re.search(r'id="recovery-code"[^>]+value="([A-Za-z0-9_-]{43})"', result.text).group(1))
+            assert codes[0] != codes[1]
+            replacement = {**original, 'password': 'replacement-fake-password'}
+            assert second.post('/recuperar', data={**replacement, 'code': codes[0]}, headers=origin).status_code == 400
+            assert second.post('/recuperar', data={**replacement, 'code': codes[1]}, headers=origin, follow_redirects=False).status_code == 303
+            assert first.get(root).status_code == second.get(root).status_code == 401
+            assert first.post('/recuperar', data={**replacement, 'code': codes[1]}, headers=origin).status_code == 400
+            assert first.post('/entrar', data=original, headers=origin).status_code == 401
+            assert first.post('/entrar', data=replacement, headers=origin, follow_redirects=False).status_code == 303
+            assert first.get(root).json() == ids
+            admin = '/acesso/utilizadores'
+            assert name in second.get(admin, headers=owner).text
+            code_before_suspension = re.search(r'id="recovery-code"[^>]+value="([A-Za-z0-9_-]{43})"',
+                first.post(issue, data={'password': replacement['password']}, headers=origin).text).group(1)
+            assert second.post(admin, data={'username': name, 'action': 'suspend'}, headers={**owner, **origin}, follow_redirects=False).status_code == 303
+            assert first.get(root).status_code == 401
+            assert first.post('/entrar', data=replacement, headers=origin).status_code == 401
+            assert first.post('/recuperar', data={**replacement, 'code': code_before_suspension}, headers=origin).status_code == 400
+            assert second.post(admin, data={'username': name, 'action': 'restore'}, headers={**owner, **origin}, follow_redirects=False).status_code == 303
+            assert first.post('/entrar', data=replacement, headers=origin, follow_redirects=False).status_code == 303
+            assert first.get(root).json() == ids
+    finally:
+        with engine.begin() as connection:
+            schema = connection.scalar(text('DELETE FROM public.atlas_users WHERE username = :name RETURNING workspace'), {'name': name})
+            if schema:
+                connection.exec_driver_sql(f'DROP SCHEMA {quoted_schema(schema)} CASCADE')
 
 
 def test_public_registration_provisions_isolated_accounts(monkeypatch):
@@ -44,6 +98,16 @@ def test_public_registration_provisions_isolated_accounts(monkeypatch):
                 assert client.get(root + '/aggregated/transactions').json() == []
             assert ids[0] != ids[1]
             assert second.get(f'{root}/{ids[0]}/transactions').status_code == 404
+            with engine.connect() as connection:
+                workspace_name = connection.scalar(text('SELECT workspace FROM public.atlas_users WHERE username = :name'),
+                                                   {'name': names[0]})
+            key = ('workspace', workspace_name)
+            requests[key] = deque([monotonic()] * 120)
+            try:
+                assert first.get(root).status_code == 429
+                assert second.get(root).status_code == 200
+            finally:
+                requests.pop(key, None)
             assert second.get('/convites').status_code == 403
             assert second.post('/registar', data=body, headers=origin).status_code == 409
             first.post('/sair', headers=origin)

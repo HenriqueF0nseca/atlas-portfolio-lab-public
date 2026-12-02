@@ -16,6 +16,29 @@ test.beforeEach(async ({page}) => {
   await page.route('**/api/v1/portfolios/demo/history?currency=*', route => route.fulfill({json: history}));
 });
 
+test('Deep Dive opens with merged exposure and makes the unclassified weight visible', async ({page}) => {
+  await page.route('**/api/v1/portfolios/demo/history?currency=*', route => route.fulfill({json: {
+    ...history, positions: {'TEST.US': '100', 'ETF.US': '100'}, data: [{date: '2026-02-02', value: '200'}],
+  }}));
+  await page.route('**/api/v1/portfolios/demo/positions*', route => route.fulfill({json: {}}));
+  await page.route('**/api/v1/portfolios/demo/allocation-profiles*', route => route.fulfill({json: {
+    profiles: {'TEST.US': {kind: 'Common Stock', holdings: []}, 'ETF.US': {kind: 'ETF', observed_on: '2026-02-01',
+      holdings: [{ticker: 'TEST.US', weight: '25'}, {ticker: 'CASH.USD', weight: '20'}]}},
+    source: 'Test fixture', stale: [], unavailable: [],
+  }}));
+  await page.goto('/analysis?account=demo&currency=EUR&as_of=2026-02-02');
+  await page.getByRole('link', {name: 'Abrir Deep Dive'}).click();
+  await expect(page).toHaveURL(/\/deep-dive\?account=demo&currency=EUR&as_of=2026-02-02/);
+  await expect(page.getByRole('heading', {name: 'Deep Dive', exact: true})).toBeVisible();
+  const exposure = page.getByRole('figure', {name: 'Cobertura da exposição'});
+  await expect(exposure.getByText('62,5% identificados')).toBeVisible();
+  await expect(exposure.getByText('37,5% sem classificação')).toBeVisible();
+  await page.getByRole('button', {name: 'TEST.US',exact: true}).click();
+  await expect(page.getByText(/Direta.*100,00.*Via ETF.*25,00/)).toBeVisible();
+  await page.getByText('Cadeias de fundos (1)').click();
+  await expect(page.getByText(/ETF.US \(2026-02-01\).*TEST.US.*25,00/)).toBeVisible();
+});
+
 test('portfolio facts retain valuation date, expense coverage and observed risk window', async ({page}) => {
   await page.route('**/api/v1/portfolios/demo/positions?*', route => route.fulfill({json: {}}));
   await page.route('**/api/v1/portfolios/demo/allocation-costs?*', route => route.fulfill({json: {

@@ -80,6 +80,8 @@ value="{escape(token, quote=True)}" required maxlength="43" autocomplete="off"><
     links = '<p class="links"><a href="/entrar">Já tenho conta</a></p>' if creating else ''
     if not creating and show_signup:
         links = '<p class="links"><a href="/registar">Criar conta</a></p>'
+    if not creating:
+        links += '<p class="links"><a href="/recuperar">Esqueci-me da palavra-passe</a></p>'
     return page(title, f"""<p>{description}</p>{issue}<form action="{action}" method="post">{fields}
 <label for="username">Utilizador</label><input id="username" name="username" required maxlength="32"
 autocomplete="username" autocapitalize="none" spellcheck="false">
@@ -88,6 +90,43 @@ autocomplete="username" autocapitalize="none" spellcheck="false">
 {'aria-describedby="rules"' if creating else ''}{minlength}>
 <button>{button}</button>{'<p id="wait" aria-live="polite"></p>' if join else ''}</form>
 {links}""", status=status)
+
+
+def recovery_page(error='', status=200):
+    issue = f'<p class="error" role="alert">{escape(error)}</p>' if error else ''
+    return page('Recuperar a conta', f"""<p>Usa o código de recuperação que guardaste na página de acesso.</p>{issue}
+<form action="/recuperar" method="post">
+<label for="username">Utilizador</label><input id="username" name="username" required maxlength="32" autocomplete="username">
+<label for="code">Código de recuperação</label><input id="code" name="code" required maxlength="43" autocomplete="off" spellcheck="false">
+<label for="password">Nova palavra-passe</label><input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+<button>Alterar palavra-passe</button></form><p class="links"><a href="/entrar">Voltar à entrada</a></p>""", status=status)
+
+
+def recovery_code_page(code=None, error='', status=200):
+    if code:
+        return page('Guarda o código de recuperação', f"""<p>Guarda este código num local seguro. Só aparece agora e pode ser usado uma vez.</p>
+<label for="recovery-code">Código de recuperação</label><input id="recovery-code" readonly value="{escape(code, quote=True)}">
+<p><a href="/acesso">Voltar ao acesso</a></p>""")
+    issue = f'<p class="error" role="alert">{escape(error)}</p>' if error else ''
+    return page('Código de recuperação', f"""<p>Ao gerar um novo código, o anterior deixa de funcionar.</p>{issue}
+<form method="post" action="/acesso/recuperacao">
+<label for="password">Palavra-passe atual</label><input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+<button>Gerar código</button></form><p class="links"><a href="/acesso">Voltar ao acesso</a></p>""", status=status)
+
+
+def account_admin_page(users, query=''):
+    rows = []
+    for user in users:
+        username = escape(user.username, quote=True)
+        action, label = ('restore', 'Reativar acesso') if user.disabled_at else ('suspend', 'Suspender acesso')
+        rows.append(f'<form method="post" action="/acesso/utilizadores"><p>{username}</p>'
+                    f'<input type="hidden" name="username" value="{username}"><input type="hidden" name="action" value="{action}">'
+                    f'<button>{label}</button></form>')
+    listing = ''.join(rows) or '<p>Nenhuma conta encontrada.</p>'
+    return page('Gerir acessos', f"""<p>Suspender termina as sessões da conta. A carteira fica guardada e o acesso pode ser reativado.</p>
+<form method="get" action="/acesso/utilizadores"><label for="username">Pesquisar pelo nome exato</label>
+<input id="username" name="username" value="{escape(query, quote=True)}" maxlength="32"><button>Pesquisar</button></form>
+{listing}<p class="links"><a href="/acesso">Voltar ao acesso</a></p>""")
 
 
 def invite_page(token=None):

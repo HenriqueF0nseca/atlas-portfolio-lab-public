@@ -6,10 +6,10 @@ import {usePathname, useSearchParams} from 'next/navigation';
 
 const groups = [
   {label: 'Investimentos', links: [['/portfolio', 'Carteira'], ['/performance', 'Desempenho'],
-    ['/analysis', 'Análise'], ['/dividends', 'Dividendos'], ['/transactions', 'Transações'],
+    ['/analysis', 'Análise'], ['/deep-dive', 'Deep Dive'], ['/dividends', 'Dividendos'], ['/transactions', 'Transações'],
     ['/movements', 'Movimentos de caixa']]},
   {label: 'Mercado', links: [['/search', 'Mercados / Pesquisa'], ['/watchlist', 'Watchlist']]},
-  {label: 'Atlas', links: [['/wealth', 'Património manual'], ['/planning', 'Planeamento'],
+  {label: 'Atlas', links: [['/personal-cash', 'Caixa pessoal'], ['/wealth', 'Património manual'], ['/planning', 'Planeamento'],
     ['/notifications', 'Notificações'], ['/settings', 'Definições']]},
 ];
 

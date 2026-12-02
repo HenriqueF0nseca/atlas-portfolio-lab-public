@@ -17,6 +17,9 @@ export type Listing = {currency: string; exchange?: string; kind?: string | null
 export type ContributionPath = {ticker: string; amount: number; funds: {ticker: string; observedOn?: string}[]};
 export const fundDepth = 3;
 const unknown = 'Sem classificação';
+const equityKinds = new Set(['adr', 'gdr', 'common stock', 'ordinary share', 'ordinary shares', 'preferred stock',
+  'preferred shares', 'stock', 'equity', 'reit', 'reits']);
+const nonSector = /\b(?:other|unknown|unclassified|not classified|cash|fixed income|bonds?|funds?|etfs?|derivatives?|commodit(?:y|ies))\b/i;
 const capitalizationLabels: Record<string, string> = {
   Mega: 'Mega', Big: 'Grande', Medium: 'Média', Small: 'Pequena', Micro: 'Micro',
 };
@@ -29,6 +32,9 @@ export function allocationGroups(mode: Mode, values: Record<string, string> = {}
     profiles[ticker]?.issuer_id ? [[isin, profiles[ticker].issuer_id] as const] : []));
   const companyKey = (ticker: string) => profiles[ticker]?.issuer_id ??
     (identities[ticker] ? issuerByIsin.get(identities[ticker]) ?? 'isin:' + identities[ticker] : 'ticker:' + ticker);
+  const kindOf = (ticker: string) => (profiles[ticker]?.kind ?? listings[ticker]?.kind)?.trim().toLowerCase();
+  const equityIdentities = new Set(Object.keys({...profiles, ...listings})
+    .filter(ticker => equityKinds.has(kindOf(ticker) ?? '')).map(companyKey));
   const companyLabels = new Map<string, string>();
   for (const ticker of [...Object.keys(values), ...Object.values(profiles).flatMap(profile => profile.holdings.map(row => row.ticker))]) {
     const identity = companyKey(ticker);
@@ -44,11 +50,17 @@ export function allocationGroups(mode: Mode, values: Record<string, string> = {}
     groups.set(label, group);
   }
   function fund(ticker: string) {
-    return (profiles[ticker]?.kind ?? listings[ticker]?.kind)?.toUpperCase() === 'ETF';
+    return kindOf(ticker) === 'etf';
   }
-  function lookThrough(ticker: string, origin: string, amount: number, parents: ContributionPath['funds']) {
+  function lookThrough(ticker: string, origin: string, amount: number, parents: ContributionPath['funds'], holding?: Holding) {
     if (!fund(ticker)) {
-      add(companyLabels.get(companyKey(ticker)) ?? unknown, origin, amount, parents.length > 0, {ticker, amount, funds: parents});
+      const kind = kindOf(ticker);
+      const identity = companyKey(ticker);
+      const classified = equityKinds.has(kind ?? '') || (!kind && (equityIdentities.has(identity) || Boolean(
+        holding?.sector && holding.industry && !nonSector.test(holding.sector) && !nonSector.test(holding.industry),
+      )));
+      add(classified ? companyLabels.get(identity) ?? unknown : unknown, origin, amount, parents.length > 0,
+        {ticker, amount, funds: parents});
       return;
     }
     const profile = profiles[ticker];
@@ -61,7 +73,7 @@ export function allocationGroups(mode: Mode, values: Record<string, string> = {}
       add(unknown, origin, amount, true, {ticker, amount, funds: path});
       return;
     }
-    holdings.forEach((row, index) => lookThrough(row.ticker, origin, amount * weights[index] / Math.max(weight, 100), path));
+    holdings.forEach((row, index) => lookThrough(row.ticker, origin, amount * weights[index] / Math.max(weight, 100), path, row));
     const remainder = amount * Math.max(0, 1 - weight / 100);
     add(unknown, origin, remainder, true, {ticker, amount: remainder, funds: path});
   }

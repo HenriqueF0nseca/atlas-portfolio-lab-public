@@ -6,7 +6,7 @@ import {api} from './api';
 import AccountSelect from './AccountSelect';
 
 export default function AccountRouteSelect({account, route, currency}: {
-  account: string; route: '/analysis' | '/dividends' | '/movements'; currency?: string;
+  account: string; route: '/analysis' | '/deep-dive' | '/dividends' | '/movements'; currency?: string;
 }) {
   const router = useRouter();
   const [accounts, setAccounts] = useState<{id: string; name: string}[]>();

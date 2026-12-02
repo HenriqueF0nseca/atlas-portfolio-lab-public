@@ -7,7 +7,8 @@ import {pathToFileURL} from 'node:url';
 
 const hop = new Set(['connection','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade']);
 const hash = text => createHash('sha256').update(text).digest();
-const accessPaths = new Set(['/entrar', '/convite', '/registar', '/convites', '/acesso', '/sair']);
+const accessPaths = new Set(['/entrar', '/convite', '/registar', '/recuperar', '/convites', '/acesso',
+  '/acesso/recuperacao', '/acesso/utilizadores', '/sair']);
 const sessionCookie = /(?:^|;\s*)__Host-atlas_session=[A-Za-z0-9_-]{43}(?:;|$)/;
 
 function upstreamOrigin(value) {

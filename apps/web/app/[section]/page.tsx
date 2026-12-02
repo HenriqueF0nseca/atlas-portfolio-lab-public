@@ -3,6 +3,7 @@ import AtlasSettings from '../../components/AtlasSettings';
 import InvestmentPlanning from '../../components/InvestmentPlanning';
 import ManualWealth from '../../components/ManualWealth';
 import PaymentNotifications from '../../components/PaymentNotifications';
+import PersonalCash from '../../components/PersonalCash';
 import PortfolioAnalysis from '../../components/PortfolioAllocation';
 import PortfolioDividends from '../../components/PortfolioDividends';
 import PortfolioPerformance from '../../components/PortfolioPerformance';
@@ -24,6 +25,8 @@ export default async function Page({params, searchParams}: {
   switch (section) {
     case 'analysis':
       return <PortfolioValues><PortfolioAnalysis key={account} account={account} initialCurrency={currency}/></PortfolioValues>;
+    case 'deep-dive':
+      return <PortfolioValues><PortfolioAnalysis key={account} account={account} initialCurrency={currency} deepDive/></PortfolioValues>;
     case 'performance':
       return <PortfolioValues><PortfolioPerformance key={account} account={account} initialCurrency={currency}/></PortfolioValues>;
     case 'dividends':
@@ -34,12 +37,14 @@ export default async function Page({params, searchParams}: {
       return <Transactions key={JSON.stringify([account, instrument])} account={account} instrument={instrument} currency={currencyHint}/>;
     case 'movements':
       return <PortfolioValues><CashMovements key={account} account={account} currency={currencyHint}/></PortfolioValues>;
+    case 'personal-cash':
+      return <PortfolioValues><PersonalCash/></PortfolioValues>;
     case 'search':
       return <Search/>;
     case 'watchlist':
       return <Watchlist/>;
     case 'settings':
-      return <AtlasSettings/>;
+      return <AtlasSettings hostedAccess={process.env.ATLAS_INVITES === '1'}/>;
     case 'planning':
       return <PortfolioValues><InvestmentPlanning/></PortfolioValues>;
     case 'wealth':
