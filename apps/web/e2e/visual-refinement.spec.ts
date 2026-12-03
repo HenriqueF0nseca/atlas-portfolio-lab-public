@@ -77,6 +77,8 @@ test('trade, import and cash forms follow their visible keyboard order', async (
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Formato do lote')).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Carregar ficheiro de transações')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.getByLabel('Transações e dividendos em JSON')).toBeFocused();
 
   await page.goto('/movements?account=demo');
