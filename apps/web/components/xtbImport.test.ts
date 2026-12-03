@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
-import {parseXtbWorkbook, resolveXtbListings, xtbTransactions} from './xtbImport';
+import {parseXtbWorkbook, resolveXtbListings, xtbPayments, xtbTransactions} from './xtbImport';
 
 const workbook = [{sheet: 'Closed Positions', data: [['Symbol', 'Volume'], ['AMD.US', '25']]},
   {sheet: 'Cash Operations', data: [
@@ -14,13 +14,60 @@ const workbook = [{sheet: 'Closed Positions', data: [['Symbol', 'Volume'], ['AMD
 describe('XTB cash operations workbook', () => {
   it('uses the executed fraction, records signs from the operation, and orders the trades', () => {
     const report = parseXtbWorkbook(workbook);
-    expect(report.ignored).toBe(1);
+    expect(report.ignored).toBe(0);
     expect(xtbTransactions(report, {'AMD.US': {id: 'AMD.US', currency: 'USD'}})).toEqual([
       {instrument_id: 'AMD.US', date: '2026-01-02', side: 'BUY', quantity: '0.25', price: '223.4700', currency: 'USD',
         import_source: 'XTB', external_reference: 'buy-1'},
       {instrument_id: 'AMD.US', date: '2026-01-03', side: 'SELL', quantity: '0.125', price: '224.75', currency: 'USD',
         import_source: 'XTB', external_reference: 'sale-1'},
     ]);
+  });
+
+  it('imports dividends in the account currency and subtracts a linked withholding from the credit', () => {
+    const report = parseXtbWorkbook([{sheet: 'Cash Operations', data: [
+      ['Currency: EUR'],
+      ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount'],
+      ['Dividend', 'AMD.US', '2026-01-03 10:00:00', 'div-1', '', '2,00000001'],
+      ['Dividend tax', 'AMD.US', '2026-01-03 10:01:00', 'tax-1', '', '-0,3'],
+      ['Dividend', 'AMD.US', '2026-02-03 10:00:00', 'div-2', '', '4'],
+    ]}]);
+    expect(xtbPayments(report, {'AMD.US': {id: 'AMD.US', currency: 'USD'}}, report.accountCurrency)).toEqual([
+      {instrument_id: 'AMD.US', payment_date: '2026-01-03', currency: 'EUR', received_amount: '1.70000001',
+        withheld_tax: '0.3', import_source: 'XTB', external_reference: 'div-1'},
+      {instrument_id: 'AMD.US', payment_date: '2026-02-03', currency: 'EUR', received_amount: '4',
+        import_source: 'XTB', external_reference: 'div-2'},
+    ]);
+  });
+
+  it('uses the broker currency for commissions and excludes an unmatched debit', () => {
+    const report = parseXtbWorkbook([{sheet: 'Cash Operations', data: [
+      ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount', 'Trade ID', 'Currency'],
+      ['Stock purchase', 'AMD.US', '2026-01-02 10:00:00', 'buy-1', 'OPEN BUY 0.25 @ 223.47', '-50'],
+      ['Commission', 'AMD.US', '2026-01-02 10:01:00', 'fee-1', '', '-2', 'buy-1', 'EUR'],
+      ['Stock commission', 'AMD.US', '2026-01-04 10:00:00', 'fee-2', '', '-2', null, 'EUR'],
+    ]}]);
+    expect(xtbTransactions(report, {'AMD.US': {id: 'AMD.US', currency: 'USD'}})).toMatchObject([
+      {fees: '2', fee_currency: 'EUR', currency: 'USD'},
+    ]);
+    expect(report.warnings).toEqual([expect.stringMatching(/Linha 4.*comissão/i)]);
+  });
+
+  it('uses explicit references for simultaneous dividends and combines distinct fees in one currency', () => {
+    const report = parseXtbWorkbook([{sheet: 'Cash Operations', data: [
+      ['Currency', 'EUR'],
+      ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount', 'Related operation ID'],
+      ['Dividend', 'AMD.US', '2026-01-03', 'div-1', '', '2'],
+      ['Dividend', 'AMD.US', '2026-01-03', 'div-2', '', '3'],
+      ['Dividend tax', 'AMD.US', '2026-01-03', 'tax-1', '', '-0.3', 'div-2'],
+      ['Stock purchase', 'AMD.US', '2026-01-02', 'buy-1', 'OPEN BUY 1 @ 223.47', '-223.47'],
+      ['Commission', 'AMD.US', '2026-01-02', 'fee-1', '', '-0.03', 'buy-1'],
+      ['Commission', 'AMD.US', '2026-01-02', 'fee-2', '', '-0.12', 'buy-1'],
+    ]}]);
+    const listings = {'AMD.US': {id: 'AMD.US', currency: 'USD'}};
+    expect(xtbPayments(report, listings, report.accountCurrency)).toMatchObject([
+      {external_reference: 'div-1', received_amount: '2'}, {external_reference: 'div-2', received_amount: '2.7', withheld_tax: '0.3'},
+    ]);
+    expect(xtbTransactions(report, listings, report.accountCurrency)).toMatchObject([{fees: '0.15', fee_currency: 'EUR'}]);
   });
 
   it('supports Portuguese labels and comma decimals, and ignores explicit CFDs', () => {

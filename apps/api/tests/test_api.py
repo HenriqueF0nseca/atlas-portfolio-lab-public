@@ -835,6 +835,46 @@ def test_import_preview_does_not_write_and_export_preserves_scope_and_precision(
             db.execute(delete(Portfolio).where(Portfolio.id == account))
 
 
+def test_import_dividends_without_reimporting_transactions():
+    from uuid import uuid4
+    from sqlalchemy import delete
+    from atlas.db import DividendPayment, ImportBatch, Portfolio
+
+    seed()
+    account = str(uuid4())
+    with Session.begin() as db:
+        db.add(Portfolio(id=account, name='Importação de dividendos XTB'))
+    path = f'/api/v1/portfolios/{account}/imports'
+    payment = {'instrument_id': 'AMD.US', 'payment_date': '2026-01-03', 'currency': 'EUR',
+               'received_amount': '1.70000001', 'withheld_tax': '0.3', 'import_source': 'XTB',
+               'external_reference': 'xtb-payment-test'}
+    empty = {'request_id': str(uuid4()), 'transactions': [], 'payments': []}
+    batch = {**empty, 'payments': [payment]}
+    try:
+        assert client.post(path + '/preview', json=empty).status_code == 422
+        response = client.post(path + '/preview', json=batch)
+        assert response.status_code == 200, response.text
+        preview = response.json()
+        assert preview['ready'] == {'transactions': 0, 'payments': 1}
+        assert preview['errors'] == []
+        request = {**batch, 'preview_token': preview['preview_token']}
+        first = client.post(path, json=request)
+        second = client.post(path, json=request)
+        assert first.status_code == second.status_code == 201
+        assert first.json() == second.json()
+        [received] = client.get(f'/api/v1/portfolios/{account}/exports/dividend-payments').json()['data']
+        assert received['received_amount'] == payment['received_amount']
+        assert received['currency'] == 'EUR' and received['origin'] == 'import'
+        assert client.get(f'/api/v1/portfolios/{account}/transactions').json() == []
+        duplicate = client.post(path + '/preview', json={**batch, 'request_id': str(uuid4())}).json()
+        assert duplicate['errors'][0]['field'] == 'external_reference'
+    finally:
+        with Session.begin() as db:
+            db.execute(delete(ImportBatch).where(ImportBatch.portfolio_id == account))
+            db.execute(delete(DividendPayment).where(DividendPayment.portfolio_id == account))
+            db.execute(delete(Portfolio).where(Portfolio.id == account))
+
+
 def test_import_into_existing_account_revalidates_the_reviewed_ledger(monkeypatch):
     from uuid import uuid4
     from sqlalchemy import delete

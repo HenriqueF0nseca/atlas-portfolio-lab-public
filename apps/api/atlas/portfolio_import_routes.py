@@ -2,7 +2,7 @@ from fastapi import APIRouter
 from datetime import date, datetime, timezone
 from fastapi import Depends, HTTPException
 from hashlib import sha256
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session as DBSession
@@ -36,7 +36,7 @@ class ImportedDividend(NewDividendPayment, ImportProvenance):
 
 class ImportRows(BaseModel):
     request_id: UUID
-    transactions: list[ImportedTrade] = Field(min_length=1, max_length=1000)
+    transactions: list[ImportedTrade] = Field(max_length=1000)
     payments: list[ImportedDividend] = Field(default_factory=list, max_length=1000)
 
     @field_validator('transactions', 'payments', mode='before')
@@ -45,6 +45,12 @@ class ImportRows(BaseModel):
         if isinstance(rows, list) and len(rows) > 1000:
             raise ValueError('O lote aceita até 1 000 linhas por tipo de registo.')
         return rows
+
+    @model_validator(mode='after')
+    def require_operations(self):
+        if not self.transactions and not self.payments:
+            raise ValueError('Inclua pelo menos uma transação ou um dividendo.')
+        return self
 
 
 class PortfolioImport(ImportRows):
@@ -144,7 +150,7 @@ async def prepare_portfolio_import(body, db, *, pid, name, existing=()):
                 ready['transactions'] -= 1
             errors.append({'category': 'transactions', 'line': number, 'instrument': row.instrument_id, 'field': 'fee_currency',
                            'message': 'Não foi possível converter a comissão na data da operação.'})
-    if not errors:
+    if not errors and ledger:
         try:
             canonical = listing_history(db).ledger([*existing, *ledger])
             additions = {row.id for row in ledger}

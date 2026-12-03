@@ -1,9 +1,12 @@
 import type {Sheet} from 'read-excel-file/universal';
 
 type Listing = {id: string; currency: string; instrument_type?: string | null};
-type Trade = {symbol: string; line: number; time: string; date: string; side: 'BUY' | 'SELL';
-  quantity: string; price: string; reference: string};
-type Report = {trades: Trade[]; ignored: number};
+type Entry = {symbol: string; line: number; time: string; date: string; reference: string};
+type Cash = {amount: string; currency?: string};
+type Trade = Entry & {side: 'BUY' | 'SELL'; quantity: string; price: string; fees: Cash[]};
+type Payment = Entry & Cash & {taxes: Cash[]};
+type Charge = Entry & Cash & {relatedReference?: string; tradeSpecific: boolean};
+type Report = {trades: Trade[]; payments: Payment[]; ignored: number; warnings: string[]; accountCurrency?: string};
 type Lookup = (path: string) => Promise<{data: Listing[] | Record<string, Listing>}>;
 const symbolPattern = /^[A-Z0-9^_.-]{1,80}$/;
 const unsupported = /\b(?:cfds?|forex|crypto(?:currency)?|futures?|options?|indices|commodities)\b/i;
@@ -13,6 +16,10 @@ const buyTypes = new Set(['stock purchase', 'stock buy', 'etf purchase', 'etf bu
   'compra de acao', 'compra de etf', 'compra de etfs']);
 const sellTypes = new Set(['stock sale', 'stock sell', 'etf sale', 'etf sell', 'venda de acoes',
   'venda de acao', 'venda de etf', 'venda de etfs']);
+const dividendTypes = new Set(['dividend', 'stock dividend', 'etf dividend', 'dividendo', 'dividendos', 'pagamento de dividendo']);
+const taxTypes = new Set(['dividend tax', 'dividend withholding tax', 'imposto sobre dividendos', 'retencao na fonte sobre dividendos']);
+const tradeCommissionTypes = new Set(['stock commission', 'stock purchase commission', 'stock sale commission', 'etf commission',
+  'trade commission', 'comissao de negociacao', 'comissao de compra', 'comissao de venda']);
 const headers = {
   type: ['type', 'tipo', 'tipo de operacao'],
   symbol: ['ticker', 'symbol', 'simbolo', 'codigo'],
@@ -20,10 +27,55 @@ const headers = {
   reference: ['id', 'operation id', 'transaction id', 'id da operacao'],
   comment: ['comment', 'comentario', 'observacao'],
   product: ['product', 'produto'],
+  amount: ['amount', 'montante', 'valor'],
+  currency: ['currency', 'cash currency', 'moeda'],
+  commission: ['commission', 'trade commission', 'comissao'],
+  commissionCurrency: ['commission currency', 'moeda da comissao'],
+  relatedReference: ['trade id', 'trade reference', 'dividend id', 'related operation id', 'id da transacao', 'id da operacao associada'],
 };
 
 function normalized(value: unknown) {
   return String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function currencyCode(cell: unknown) {
+  const code = String(cell ?? '').trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : undefined;
+}
+
+function reportCurrency(rows: Sheet<string>['data']) {
+  const currencies = new Set<string>();
+  for (const row of rows) {
+    row.forEach((value, index) => {
+      const match = /^(?:(?:account )?currency|moeda(?: da conta)?)(?:\s*:\s*|\s+)?([a-z]{3})?$/i
+        .exec(normalized(value));
+      const code = match && currencyCode(match[1] ?? row[index + 1]);
+      if (code) currencies.add(code);
+    });
+  }
+  return currencies.size === 1 ? [...currencies][0] : undefined;
+}
+
+function decimal(cell: unknown) {
+  const value = String(cell ?? '').trim().replace(',', '.');
+  return /^[+-]?\d{1,16}(?:\.\d{1,8})?$/.test(value) ? value.replace(/^\+/, '') : undefined;
+}
+
+const scale = 100_000_000n;
+function minor(amount: string) {
+  const [whole, fraction = ''] = amount.split('.');
+  return BigInt(whole) * scale + (amount.startsWith('-') ? -1n : 1n) * BigInt(fraction.padEnd(8, '0'));
+}
+
+function decimalText(value: bigint) {
+  const fraction = String(value % scale).padStart(8, '0').replace(/0+$/, '');
+  return String(value / scale) + (fraction ? '.' + fraction : '');
+}
+
+function checkCashCurrency(cash: Cash, account?: string) {
+  const currency = cash.currency ?? currencyCode(account);
+  if (!currency) throw new Error('Indica a moeda da conta XTB para os dividendos e as comissões.');
+  return currency;
 }
 
 function timestamp(cell: unknown) {
@@ -66,47 +118,95 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
     row.some(cell => headers[field as keyof typeof headers].includes(normalized(cell)))));
   if (header < 0) throw new Error('O cabeçalho das operações em numerário da XTB não foi reconhecido.');
   const column = (key: keyof typeof headers) => rows[header].findIndex(cell => headers[key].includes(normalized(cell)));
-  const [typeColumn, symbolColumn, timeColumn, referenceColumn, commentColumn, productColumn] =
-    (['type', 'symbol', 'time', 'reference', 'comment', 'product'] as const).map(column);
+  const columns = Object.fromEntries((Object.keys(headers) as (keyof typeof headers)[]).map(key => [key, column(key)])) as
+    Record<keyof typeof headers, number>;
   const trades: Trade[] = [];
+  const payments: Payment[] = [];
+  const commissions: Charge[] = [];
+  const taxes: Charge[] = [];
+  const warnings: string[] = [];
   const references = new Set<string>();
   const sidesAtTime = new Map<string, Trade['side']>();
   let ignored = 0;
   rows.slice(header + 1).forEach((row, index) => {
-    const type = normalized(row[typeColumn]);
+    const type = normalized(row[columns.type]);
     if (!type || type === 'total') return;
     const side = buyTypes.has(type) ? 'BUY' : sellTypes.has(type) ? 'SELL' : undefined;
-    if (!side || unsupported.test(normalized(row[productColumn]))) {
+    const dividend = dividendTypes.has(type);
+    const tax = taxTypes.has(type);
+    const tradeSpecific = tradeCommissionTypes.has(type);
+    const commission = tradeSpecific || type === 'commission' || type === 'comissao';
+    if ((!side && !dividend && !tax && !commission) || unsupported.test(normalized(row[columns.product]))) {
       ignored++;
       return;
     }
     const line = header + index + 2;
-    const symbol = String(row[symbolColumn] ?? '').trim().toUpperCase();
-    const time = timestamp(row[timeColumn]);
-    const reference = String(row[referenceColumn] ?? '').trim();
+    const symbol = String(row[columns.symbol] ?? '').trim().toUpperCase();
+    const time = timestamp(row[columns.time]);
+    const reference = String(row[columns.reference] ?? '').trim();
+    const error = 'Linha ' + line + ' da XTB · ';
+    if (commission && (!time || !symbolPattern.test(symbol))) {
+      warnings.push(error + 'Comissão sem operação identificada.');
+      return;
+    }
+    if (!time || !symbolPattern.test(symbol) || !reference || reference.length > 120) {
+      throw new Error(error + 'Falta um código, uma data ou uma referência válida.');
+    }
+    if (references.has(reference)) throw new Error(error + 'Referência de operação repetida.');
+    references.add(reference);
+    const entry = {symbol, line, time, date: time.slice(0, 10), reference};
+    if (!side) {
+      const amount = decimal(row[columns.amount]);
+      if (commission && amount && minor(amount) === 0n) return;
+      if (!amount || (dividend ? minor(amount) <= 0n : minor(amount) >= 0n)) {
+        throw new Error(error + 'O montante de dividendo, retenção ou comissão não corresponde a um crédito ou débito válido.');
+      }
+      const currency = currencyCode(row[columns.currency]);
+      if (dividend) payments.push({...entry, amount, currency, taxes: []});
+      else (tax ? taxes : commissions).push({...entry, amount: amount.slice(1), currency,
+        relatedReference: String(row[columns.relatedReference] ?? '').trim(), tradeSpecific});
+      return;
+    }
     const fill = /^(OPEN|CLOSE)\s+(BUY|SELL)\s+(\d{1,16}(?:[.,]\d{1,8})?)(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*@\s*(\d{1,16}(?:[.,]\d{1,8})?)$/i
-      .exec(String(row[commentColumn] ?? '').trim());
+      .exec(String(row[columns.comment] ?? '').trim());
     const direction = fill?.slice(1, 3).join(' ').toUpperCase();
     const consistent = side === 'BUY' ? direction === 'OPEN BUY' : direction === 'CLOSE BUY' || direction === 'CLOSE SELL';
     const quantity = fill?.[3].replace(',', '.');
     const price = fill?.[4].replace(',', '.');
-    if (!time || !symbolPattern.test(symbol) || !reference || reference.length > 120 || !consistent ||
-        !quantity || !price || Number(quantity) <= 0 || Number(price) <= 0) {
-      throw new Error('Linha ' + line + ' da XTB · Falta o código, a data, a referência, a quantidade ou o preço de execução, ou a operação tem um formato inválido.');
+    if (!consistent || !quantity || !price || minor(quantity) <= 0n || minor(price) <= 0n) {
+      throw new Error(error + 'Falta a quantidade ou o preço de execução, ou a operação tem um formato inválido.');
     }
-    if (references.has(reference)) throw new Error('Linha ' + line + ' da XTB · Referência de operação repetida.');
     const key = symbol + ' ' + time;
     if (sidesAtTime.has(key) && sidesAtTime.get(key) !== side) {
       throw new Error('Linha ' + line + ' da XTB · Há uma compra e uma venda do mesmo ativo à mesma hora. Confirma a sequência pelo CSV ou pelo registo manual.');
     }
-    references.add(reference);
     sidesAtTime.set(key, side);
-    trades.push({symbol, line, time, date: time.slice(0, 10), side, quantity, price, reference});
+    const feeCell = row[columns.commission];
+    const fee = decimal(feeCell);
+    if (String(feeCell ?? '').trim() && !fee) throw new Error(error + 'Comissão inválida.');
+    trades.push({...entry, side, quantity, price, fees: fee && minor(fee) !== 0n
+      ? [{amount: fee.replace(/^-/, ''), currency: currencyCode(row[columns.commissionCurrency])}] : []});
   });
-  if (!trades.length) throw new Error('O relatório da XTB não contém compras ou vendas de ações ou ETFs reconhecidas pelo Atlas.');
-  if (trades.length > 1000) throw new Error('O lote pode conter até 1 000 operações. Reduz o intervalo de datas do relatório.');
+  if (!trades.length && !payments.length) throw new Error('O relatório da XTB não contém compras, vendas ou dividendos reconhecidos pelo Atlas.');
+  if (trades.length > 1000 || payments.length > 1000) throw new Error('O lote pode conter até 1 000 linhas por tipo. Reduz o intervalo de datas do relatório.');
+  const inlineFees = new Set(trades.filter(trade => trade.fees.length).map(trade => trade.reference));
+  for (const charge of commissions) {
+    const matching = trades.filter(trade => trade.symbol === charge.symbol && (charge.relatedReference
+      ? trade.reference === charge.relatedReference : charge.tradeSpecific && trade.time === charge.time));
+    if (matching.length !== 1 || inlineFees.has(matching[0].reference)) {
+      warnings.push('Linha ' + charge.line + ' da XTB · Comissão sem correspondência única ou já indicada na transação.');
+    } else matching[0].fees.push(charge);
+  }
+  for (const tax of taxes) {
+    const matching = payments.filter(payment => payment.symbol === tax.symbol &&
+      (tax.relatedReference ? payment.reference === tax.relatedReference : payment.date === tax.date));
+    if (matching.length > 1) throw new Error('Linha ' + tax.line + ' da XTB · A retenção corresponde a vários dividendos do mesmo dia.');
+    if (matching.length === 1) matching[0].taxes.push(tax);
+    else warnings.push('Linha ' + tax.line + ' da XTB · Retenção sem dividendo correspondente.');
+  }
   trades.sort((left, right) => left.time.localeCompare(right.time) || left.line - right.line);
-  return {trades, ignored};
+  payments.sort((left, right) => left.time.localeCompare(right.time) || left.line - right.line);
+  return {trades, payments, ignored, warnings, accountCurrency: reportCurrency(rows.slice(0, header))};
 }
 
 export async function resolveXtbListings(symbols: string[], overrides: Record<string, string>, get: Lookup) {
@@ -139,11 +239,33 @@ export async function resolveXtbListings(symbols: string[], overrides: Record<st
   return {listings, missing};
 }
 
-export function xtbTransactions(report: Report, listings: Record<string, Listing>) {
+export function xtbTransactions(report: Report, listings: Record<string, Listing>, account?: string) {
   return report.trades.map(row => {
     const listing = listings[row.symbol];
     if (!listing) throw new Error('Confirma a listagem do Atlas para ' + row.symbol + '.');
+    const feeCurrency = row.fees[0] && checkCashCurrency(row.fees[0], account);
+    if (row.fees.some(fee => checkCashCurrency(fee, account) !== feeCurrency)) {
+      throw new Error('Linha ' + row.line + ' da XTB · A transação tem comissões em moedas diferentes.');
+    }
     return {instrument_id: listing.id, date: row.date, side: row.side, quantity: row.quantity, price: row.price,
-      currency: listing.currency, import_source: 'XTB', external_reference: row.reference};
+      currency: listing.currency, import_source: 'XTB', external_reference: row.reference,
+      ...(feeCurrency && {fees: decimalText(row.fees.reduce((total, fee) => total + minor(fee.amount), 0n)),
+        fee_currency: feeCurrency})};
+  });
+}
+
+export function xtbPayments(report: Report, listings: Record<string, Listing>, account?: string) {
+  return report.payments.map(row => {
+    const listing = listings[row.symbol];
+    if (!listing) throw new Error('Confirma a listagem do Atlas para ' + row.symbol + '.');
+    const currency = checkCashCurrency(row, account);
+    if (row.taxes.some(tax => checkCashCurrency(tax, account) !== currency)) {
+      throw new Error('Linha ' + row.line + ' da XTB · O dividendo e a retenção têm moedas diferentes.');
+    }
+    const tax = row.taxes.reduce((total, entry) => total + minor(entry.amount), 0n);
+    const net = minor(row.amount) - tax;
+    if (net <= 0n) throw new Error('Linha ' + row.line + ' da XTB · O dividendo líquido tem de ser positivo.');
+    return {instrument_id: listing.id, payment_date: row.date, currency, received_amount: decimalText(net),
+      ...(row.taxes.length && {withheld_tax: decimalText(tax)}), import_source: 'XTB', external_reference: row.reference};
   });
 }

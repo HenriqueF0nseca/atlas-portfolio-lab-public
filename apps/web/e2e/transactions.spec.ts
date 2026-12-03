@@ -339,14 +339,16 @@ test('CSV upload reads the file and prepares its mapped operations', async ({pag
 function demoXtbWorkbook() {
   const rows = [
     ['Account', 'demo'],
-    ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount', 'Product'],
+    ['Currency', 'EUR'],
+    ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount', 'Product', 'Commission'],
     ['Stock sell', 'AMD.US', '2026-01-03 10:00:00', 'sale-test', 'CLOSE BUY 0.125/1 @ 224.75', '25', 'Stock'],
     ['Dividend', 'AMD.US', '2026-01-03 09:00:00', 'div-test', '', '2', 'Stock'],
-    ['Stock purchase', 'AMD.US', '2026-01-02 10:00:00', 'buy-test', 'OPEN BUY 0.25/1 @ 223.47', '-50', 'Stock'],
+    ['Dividend tax', 'AMD.US', '2026-01-03 09:00:00', 'tax-test', '', '-0.3', 'Stock'],
+    ['Stock purchase', 'AMD.US', '2026-01-02 10:00:00', 'buy-test', 'OPEN BUY 0.25/1 @ 223.47', '-50', 'Stock', '-1'],
   ];
   const sheet = rows.map((row, index) => {
     const number = index + 1;
-    const cells = row.map((cell, column) => '<c r="' + 'ABCDEFG'[column] + number +
+    const cells = row.map((cell, column) => '<c r="' + 'ABCDEFGH'[column] + number +
       '" t="inlineStr"><is><t>' + cell + '</t></is></c>').join('');
     return '<row r="' + number + '">' + cells + '</row>';
   }).join('');
@@ -369,7 +371,7 @@ function demoXtbWorkbook() {
   }));
 }
 
-test('XTB Excel upload reviews the real workbook format before saving matching trades', async ({page}) => {
+test('XTB Excel upload reviews trades, fees and dividends before saving', async ({page}) => {
   let preview: unknown;
   let saves = 0;
   await page.route('**/api/v1/instruments/metadata?*', route => route.fulfill({json: {
@@ -377,16 +379,22 @@ test('XTB Excel upload reviews the real workbook format before saving matching t
   }}));
   await page.route('**/api/v1/portfolio-imports/preview', route => {
     preview = route.request().postDataJSON();
-    expect(preview).toMatchObject({name: 'XTB fictícia', payments: [], transactions: [
-      {instrument_id: 'AMD.US', side: 'BUY', quantity: '0.25', price: '223.47', currency: 'USD', external_reference: 'buy-test'},
+    expect(preview).toMatchObject({name: 'XTB fictícia',
+      payments: [{instrument_id: 'AMD.US', payment_date: '2026-01-03', currency: 'EUR', received_amount: '1.7',
+        withheld_tax: '0.3', external_reference: 'div-test'}],
+    });
+    const request = route.request().postDataJSON();
+    if (request.transactions.length) expect(request.transactions).toMatchObject([
+      {instrument_id: 'AMD.US', side: 'BUY', quantity: '0.25', price: '223.47', currency: 'USD', external_reference: 'buy-test',
+        fees: '1', fee_currency: 'EUR'},
       {instrument_id: 'AMD.US', side: 'SELL', quantity: '0.125', price: '224.75', currency: 'USD', external_reference: 'sale-test'},
-    ]});
-    return route.fulfill({json: {ready: {transactions: 2, payments: 0}, warnings: [], errors: [], preview_token: 'review-test'}});
+    ]);
+    return route.fulfill({json: {ready: {transactions: request.transactions.length, payments: 1}, warnings: [], errors: [], preview_token: 'review-test'}});
   });
   await page.route('**/api/v1/portfolio-imports', route => {
     saves++;
     expect(route.request().postDataJSON()).toEqual({...preview as object, preview_token: 'review-test'});
-    return route.fulfill({json: {id: 'xtb-demo', name: 'XTB fictícia', transactions: 2, payments: 0}});
+    return route.fulfill({json: {id: 'xtb-demo', name: 'XTB fictícia', transactions: 0, payments: 1}});
   });
   await page.goto('/transactions?account=demo');
   await expect(page.locator('.transaction-import select').first().locator('option')).toHaveCount(2);
@@ -401,14 +409,19 @@ test('XTB Excel upload reviews the real workbook format before saving matching t
   await file.setInputFiles({
     name: 'relatorio.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: demoXtbWorkbook(),
   });
-  await expect(page.getByText(/Compras e vendas lidas · 2.*Outras linhas ignoradas · 1/)).toBeVisible();
+  await expect(page.getByText(/Compras e vendas lidas · 2.*Outras linhas ignoradas · 0/)).toBeVisible();
   await page.getByRole('button', {name: 'Validar lote'}).click();
   const review = page.getByRole('region', {name: 'Pré-visualização da importação'});
   await review.getByText('Ver operações do relatório', {exact: true}).click();
-  await expect(review.getByText(/AMD\.US · Compra · 0\.25 × 223\.47 USD/)).toBeVisible();
+  await expect(review.getByText(/AMD\.US · Compra · 0\.25 × 223\.47 USD · Comissão 1 EUR/)).toBeVisible();
+  await expect(review.getByText(/Dividendo recebido 1\.7 EUR · Retenção 0\.3 EUR/)).toBeVisible();
+  await page.getByLabel('Importar apenas dividendos').check();
+  await expect(review).toBeHidden();
+  await page.getByRole('button', {name: 'Validar lote'}).click();
+  await expect(review).toContainText('Operações validadas · 0. Pagamentos validados · 1.');
   expect(saves).toBe(0);
   await review.getByRole('button', {name: 'Confirmar importação'}).click();
-  await expect(page.getByText(/Operações importadas · 2/)).toBeVisible();
+  await expect(page.getByText(/Operações importadas · 0. Dividendos importados · 1/)).toBeVisible();
   expect(saves).toBe(1);
 });
 

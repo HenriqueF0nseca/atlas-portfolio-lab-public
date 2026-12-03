@@ -6,7 +6,7 @@ import {api, ApiError} from './api';
 import type {AccountOption} from './AccountSelect';
 import {defaultTradeMapping, parseTradeCsv, requiredTradeFields, tradeCsvFields, tradeCsvSignature, tradesFromCsv,
   type CsvDecimal, type CsvSeparator, type ParsedTradeCsv, type TradeCsvField, type TradeCsvMapping} from './tradeCsv';
-import {readXtbFile, resolveXtbListings, xtbTransactions} from './xtbImport';
+import {readXtbFile, resolveXtbListings, xtbPayments, xtbTransactions} from './xtbImport';
 
 type ImportResult = {id: string; name: string; transactions: number; payments: number};
 type ImportIssue = {category: string; line: number | null; instrument?: string; field?: string; message: string};
@@ -47,7 +47,12 @@ export default function PortfolioImport({accounts = [], onImported}: {
   const [xtb, setXtb] = useState<Awaited<ReturnType<typeof readXtbFile>>>();
   const [missingListings, setMissingListings] = useState<string[]>([]);
   const [listingCodes, setListingCodes] = useState<Record<string, string>>({});
-  const [reviewedTrades, setReviewedTrades] = useState<ReturnType<typeof xtbTransactions>>([]);
+  const [reviewedXtb, setReviewedXtb] = useState<{transactions: ReturnType<typeof xtbTransactions>;
+    payments: ReturnType<typeof xtbPayments>}>();
+  const [dividendsOnly, setDividendsOnly] = useState(false);
+  const needsXtbCurrency = xtb && !xtb.accountCurrency && (
+    (!dividendsOnly && xtb.trades.some(row => row.fees.some(fee => !fee.currency))) ||
+    xtb.payments.some(row => !row.currency || row.taxes.some(tax => !tax.currency)));
   const [mapping, setMapping] = useState<TradeCsvMapping>({});
   const [mappingNotice, setMappingNotice] = useState('');
   const request = useRef<{fingerprint: string; path: string; payload: object} | null>(null);
@@ -55,9 +60,10 @@ export default function PortfolioImport({accounts = [], onImported}: {
   const formRef = useRef<HTMLFormElement>(null);
   const id = useId();
   const physicalLine = (issue: ImportIssue) => {
-    if (issue.category !== 'transactions' || !issue.line) return issue;
-    const row = format === 'xtb' ? xtb?.trades[issue.line - 1] : csv?.rows[issue.line - 1];
-    return {...issue, line: row?.line ?? issue.line};
+    if (!issue.line) return issue;
+    const row = issue.category === 'payments' && format === 'xtb' ? xtb?.payments[issue.line - 1]
+      : issue.category === 'transactions' && (format === 'xtb' ? xtb?.trades[issue.line - 1] : csv?.rows[issue.line - 1]);
+    return {...issue, line: row ? row.line : issue.line};
   };
   const formatErrors = validation.map(physicalLine);
   const previewErrors = (preview?.errors ?? []).map(physicalLine);
@@ -113,7 +119,8 @@ export default function PortfolioImport({accounts = [], onImported}: {
     setXtb(undefined);
     setMissingListings([]);
     setListingCodes({});
-    setReviewedTrades([]);
+    setReviewedXtb(undefined);
+    setDividendsOnly(false);
     setFileName('');
     request.current = null;
     try {
@@ -191,22 +198,26 @@ export default function PortfolioImport({accounts = [], onImported}: {
         payload = {...account, transactions: tradesFromCsv(csv, mapping, decimal, String(data.get('import-source') ?? '')), payments: []};
       } else if (format === 'xtb') {
         if (!xtb) throw new Error('Escolhe um relatório Excel da XTB.');
-        const symbols = [...new Set(xtb.trades.map(trade => trade.symbol))];
+        const report = dividendsOnly ? {...xtb, trades: []} : xtb;
+        const currency = report.accountCurrency ?? String(data.get('xtb-currency') ?? '').trim().toUpperCase();
+        const symbols = [...new Set([...report.trades, ...report.payments].map(row => row.symbol))];
         const {listings, missing} = await resolveXtbListings(symbols, listingCodes, api);
         setMissingListings(missing);
         if (missing.length) throw new Error('Confirma a listagem do Atlas para os códigos por identificar.');
-        const transactions = xtbTransactions(xtb, listings);
-        setReviewedTrades(transactions);
-        payload = {...account, transactions, payments: []};
+        const transactions = xtbTransactions(report, listings, currency);
+        const payments = xtbPayments(report, listings, currency);
+        setReviewedXtb({transactions, payments});
+        payload = {...account, transactions, payments};
       } else {
         const input = JSON.parse(String(data.get('batch')));
-        if (!input || !Array.isArray(input.transactions) || !input.transactions.length ||
-            (input.payments !== undefined && !Array.isArray(input.payments))) throw new Error();
+        if (!input || !Array.isArray(input.transactions) ||
+            (input.payments !== undefined && !Array.isArray(input.payments)) ||
+            (!input.transactions.length && !input.payments?.length)) throw new Error();
         payload = {...account, transactions: input.transactions, payments: input.payments ?? []};
       }
     } catch (failure) {
       setError(format !== 'json' ? (failure as Error).message :
-        'Introduza um lote JSON com a lista de transações e, opcionalmente, os dividendos recebidos.');
+        'Introduza um lote JSON com a lista de transações e pelo menos uma operação ou um dividendo recebido.');
       pending.current = false;
       setBusy(false);
       return;
@@ -251,7 +262,8 @@ export default function PortfolioImport({accounts = [], onImported}: {
       setXtb(undefined);
       setFileName('');
       setListingCodes({});
-      setReviewedTrades([]);
+      setReviewedXtb(undefined);
+      setDividendsOnly(false);
       request.current = null;
       formRef.current?.reset();
       onImported?.(saved.id);
@@ -278,7 +290,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
         <label>Formato do lote<select value={format} disabled={busy} onChange={event => {
           setFormat(event.target.value as typeof format);
           setCsv(undefined); setCsvText(''); setXtb(undefined); setFileName('');
-          setMissingListings([]); setListingCodes({}); setReviewedTrades([]);
+          setMissingListings([]); setListingCodes({}); setReviewedXtb(undefined); setDividendsOnly(false);
         }}><option value="json">JSON</option><option value="csv">CSV de transações</option>
           <option value="xtb">Excel da XTB</option></select></label>
         <label>Carregar ficheiro de transações<input type="file" name="trade-file" accept=".csv,.xlsx" disabled={busy}
@@ -291,8 +303,21 @@ export default function PortfolioImport({accounts = [], onImported}: {
         {format === 'json' ? <label>Transações e dividendos em JSON<textarea key="json" name="batch" rows={6} required readOnly={busy}
           aria-invalid={batchInvalid || undefined} aria-describedby={batchInvalid ? descriptions : undefined}
           placeholder={'{"transactions":[...],"payments":[...]}'}/></label> : format === 'xtb' ? <>
-          <p>Usa o Excel da xStation com a folha Operações em numerário. São lidas as compras e vendas de ações e ETFs. Dividendos, movimentos de caixa e comissões ficam fora deste lote.</p>
+          <p>Usa o Excel da xStation com a folha Operações em numerário. O Atlas lê compras, vendas, dividendos e comissões associadas a uma transação. Depósitos e levantamentos ficam fora do lote.</p>
           {xtb && <p role="status">Compras e vendas lidas · {xtb.trades.length}. Outras linhas ignoradas · {xtb.ignored}.</p>}
+          {xtb && <p role="status">Dividendos lidos · {xtb.payments.length}. Transações com comissão · {xtb.trades.filter(row => row.fees.length).length}.</p>}
+          {xtb && xtb.payments.length > 0 && xtb.trades.length > 0 && <label>
+            <input type="checkbox" checked={dividendsOnly} disabled={busy} onChange={event => {
+              setDividendsOnly(event.target.checked); setMissingListings([]);
+            }}/> Importar apenas dividendos
+          </label>}
+          {xtb?.accountCurrency && <p>Moeda indicada no relatório · {xtb.accountCurrency}</p>}
+          {needsXtbCurrency && <label>Moeda da conta XTB<input name="xtb-currency" maxLength={3}
+            pattern="[A-Za-z]{3}" placeholder="EUR" required readOnly={busy}/></label>}
+          {xtb && xtb.warnings.length > 0 && <div>
+            <p>Linhas que precisam de revisão no relatório</p>
+            <ul>{xtb.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
+          </div>}
           {missingListings.length > 0 && <fieldset><legend>Confirmar listagens</legend>
             <p>Pesquisa o ativo no Atlas e indica o código da listagem que corresponde ao relatório.</p>
             {missingListings.map(symbol => <label key={symbol}>Listagem para {symbol}<input maxLength={80}
@@ -352,7 +377,8 @@ export default function PortfolioImport({accounts = [], onImported}: {
           setFileName('');
           setMissingListings([]);
           setListingCodes({});
-          setReviewedTrades([]);
+          setReviewedXtb(undefined);
+          setDividendsOnly(false);
           setMapping({});
           setMappingNotice('');
           request.current = null;
@@ -362,10 +388,15 @@ export default function PortfolioImport({accounts = [], onImported}: {
       <Issues title="Erros de formato" rows={formatErrors} id={id + '-format'} focus={focusIssue}/>
       {preview && <section aria-label="Pré-visualização da importação">
         <p role="status">Operações validadas · {preview.ready.transactions}. Pagamentos validados · {preview.ready.payments}.</p>
-        {format === 'xtb' && <details><summary>Ver operações do relatório</summary>
-          <ul>{reviewedTrades.map(trade => <li key={trade.external_reference}>
+        {format === 'xtb' && reviewedXtb && <details><summary>Ver operações do relatório</summary>
+          <ul>{reviewedXtb.transactions.map(trade => <li key={trade.external_reference}>
             <time dateTime={trade.date}>{trade.date}</time> · {trade.instrument_id} · {trade.side === 'BUY' ? 'Compra' : 'Venda'}
             {' · '}{trade.quantity} × {trade.price} {trade.currency}
+            {trade.fees && ' · Comissão ' + trade.fees + ' ' + trade.fee_currency}
+          </li>)}{reviewedXtb.payments.map(payment => <li key={payment.external_reference}>
+            <time dateTime={payment.payment_date}>{payment.payment_date}</time> · {payment.instrument_id} ·
+            {' Dividendo recebido '}{payment.received_amount} {payment.currency}
+            {payment.withheld_tax && ' · Retenção ' + payment.withheld_tax + ' ' + payment.currency}
           </li>)}</ul>
         </details>}
         <Issues title="Erros a corrigir" rows={previewErrors} id={id + '-review'} focus={focusIssue}/>
