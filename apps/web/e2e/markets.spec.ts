@@ -379,3 +379,38 @@ test('same-ISIN listings retain their selected currency from search through regi
   }
   expect(saved).toEqual([{instrument_id: adr.id, currency: 'USD'}, {instrument_id: ordinary.id, currency: 'EUR'}]);
 });
+test('watchlist monitor reports fresh crossings once and ignores delayed observations', async ({page}) => {
+  await page.clock.install({time: new Date('2026-03-20T14:30:00Z')});
+  await page.route('**/api/v1/watchlist', route => route.fulfill({json: []}));
+  let polls = 0;
+  await page.route('**/api/v1/price-alerts/monitor', route => {
+    polls++;
+    const status = polls === 2 ? 'delayed' : polls === 3 ? 'last_close' : 'available';
+    const met = polls > 1;
+    return route.fulfill({json: {next_after: null, data: [{symbol: 'AMD.US', status,
+      observation: {price: met ? '230' : '220', as_of: '2026-03-20T14:30:00Z'},
+      alerts: [{direction: 'above', currency: 'USD', threshold: '225', met}]}]}});
+  });
+  await page.goto('/watchlist');
+  const region = page.getByRole('region', {name: 'Monitorização dos limites de preço'});
+  const hits = region.getByRole('list', {name: 'Limites atingidos nesta monitorização'});
+  const monitor = region.getByRole('button', {name: 'Iniciar monitorização'});
+  await expect(page.getByText('Ainda não adicionaste ativos à watchlist.')).toBeVisible();
+  expect(polls).toBe(0);
+  await monitor.click();
+  await expect(region.getByRole('status')).toHaveText('Monitorização ativa.');
+  await expect(hits).toHaveCount(0);
+  await page.clock.fastForward(120_001);
+  await expect(region.getByRole('status')).toHaveText('Sem cotações utilizáveis no último grupo verificado.');
+  await expect(hits).toHaveCount(0);
+  await page.clock.fastForward(120_001);
+  await expect(hits.getByRole('link')).toHaveAttribute('href', '/instruments/AMD.US');
+  await expect(hits.getByRole('listitem')).toContainText('Último fecho');
+  await page.clock.fastForward(120_001);
+  await expect.poll(() => polls).toBe(4);
+  await expect(hits.getByRole('listitem')).toHaveCount(1);
+  await region.getByRole('button', {name: 'Parar monitorização'}).click();
+  await expect(region.getByRole('status')).toHaveText('Monitorização parada.');
+  await page.clock.fastForward(120_001);
+  expect(polls).toBe(4);
+});

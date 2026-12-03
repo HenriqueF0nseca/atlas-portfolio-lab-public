@@ -5,6 +5,7 @@ import {useEffect, useRef, useState, type KeyboardEvent, type RefObject} from 'r
 import {api} from './api';
 import LiveQuote from './LiveQuote';
 import PriceAlerts from './PriceAlerts';
+import PriceAlertMonitor from './PriceAlertMonitor';
 import ViewState from './ViewState';
 import {useInstrumentSearch, type Instrument} from './useInstrumentSearch';
 import {usePageQuery} from './usePageQuery';
@@ -247,6 +248,7 @@ export function Watchlist() {
   const visible = items?.filter(item => (item.name + ' ' + item.id).toLocaleLowerCase('pt-PT').includes(term))
     .sort((left, right) => left[order].localeCompare(right[order], 'pt-PT') || left.id.localeCompare(right.id, 'pt-PT')) ?? [];
   return <MarketPage view="watchlist">
+    <PriceAlertMonitor/>
     <section className="market-results" aria-label="Ativos em acompanhamento">
       <div className="market-tools">
         {Boolean(items?.length) && <>

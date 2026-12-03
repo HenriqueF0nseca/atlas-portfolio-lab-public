@@ -21,6 +21,8 @@ Em **Transações → Importar transações e dividendos**, o seletor lê CSV UT
 
 Em **Movimentos de caixa → Importar extrato de caixa**, o mesmo Excel importa depósitos e levantamentos. O navegador usa a moeda de cada movimento ou a da conta XTB e conserva a referência de origem. O servidor usa a mesma pré-visualização e deduplicação do CSV, com até 500 movimentos. Saldos do extrato, transferências entre carteiras, conversões e outros tipos continuam nos respetivos fluxos. [Histórico de depósitos e levantamentos da XTB](https://www.xtb.com/pt/centro-de-ajuda/taxas-e-pagamentos-7/onde-posso-ver-o-meu-historico-de-depositos-e-levantamentos)
 
+Na **Watchlist**, a monitorização opcional verifica os limites de preço da conta por grupos de até quatro listagens de dois em dois minutos. A verificação usa a mesma cotação e a mesma política de sessão do painel de cada ativo. Um limite já atingido aparece na primeira observação utilizável. As observações seguintes só acrescentam outro aviso depois de a cotação sair do limite e voltar a atingi-lo. O histórico desta monitorização fica na página até reiniciar e a verificação termina ao sair da Watchlist.
+
 # Isolamento por titular
 
 O preview usa um titular autenticado no gateway. Uma conta Atlas organiza lançamentos desse titular. O modo isolado seleciona um par de origens Web/API para cada titular autenticado. Cada par usa uma base PostgreSQL própria e um papel PostgreSQL exclusivo sem acesso às bases dos outros titulares.

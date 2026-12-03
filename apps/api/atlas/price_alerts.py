@@ -2,13 +2,13 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import Numeric, String, delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from .db import Base
+from .db import Base, Instrument
 from .dependencies import db_session, instrument
 from .market_services import recorded_quote
 from .market_sessions import market_session
@@ -37,6 +37,18 @@ def rules(db, symbol):
 
 def alert_value(row, met=None):
     return {'direction': row.direction, 'threshold': str(row.threshold), 'currency': row.currency, 'met': met}
+
+
+@router.get('/monitor')
+async def monitor_alerts(after: str | None = Query(None, pattern=r'^[A-Za-z0-9^_.-]{1,80}$'),
+                         db: Session = Depends(db_session)):
+    limit = 4
+    query = select(PriceAlert.instrument_id).join(Instrument, Instrument.id == PriceAlert.instrument_id).distinct()
+    if after is not None:
+        query = query.where(PriceAlert.instrument_id > after)
+    symbols = list(db.scalars(query.order_by(PriceAlert.instrument_id).limit(limit + 1)))
+    data = [{'symbol': symbol, **await check_alerts(symbol, db)} for symbol in symbols[:limit]]
+    return {'data': data, 'next_after': symbols[limit - 1] if len(symbols) > limit else None}
 
 
 @router.get('/{symbol}')

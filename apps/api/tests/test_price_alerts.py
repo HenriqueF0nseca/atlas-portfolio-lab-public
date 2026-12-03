@@ -38,6 +38,9 @@ def test_price_alerts_compare_decimals_only_with_usable_quotes(monkeypatch):
             fresh = client.get(route + '/check').raise_for_status().json()
             assert fresh['status'] == 'available'
             assert {row['direction']: row['met'] for row in fresh['alerts']} == {'above': False, 'below': True}
+            monitor = client.get('/api/v1/price-alerts/monitor').raise_for_status().json()
+            assert monitor['data'] == [{'symbol': 'AMD.US', **fresh, 'observation': monitor['data'][0]['observation']}]
+            assert monitor['next_after'] is None
             monkeypatch.setattr(price_alerts, 'recorded_quote', stale)
             delayed = client.get(route + '/check').raise_for_status().json()
             assert delayed['status'] == 'delayed'
