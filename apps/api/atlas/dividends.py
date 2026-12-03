@@ -64,27 +64,26 @@ def distribution_observations(distributions, start, end):
 def declared_dividend_cuts(distributions):
     regular = defaultdict(list)
     for event in distributions:
-        if event['currency'] and distribution_type(event.get('period')) == 'regular':
-            regular[event['currency']].append(event)
-    cuts = []
-    for currency, rows in sorted(regular.items()):
-        rows.sort(key=lambda event: event['date'], reverse=True)
-        latest = rows[0]
-        period = normalized_period(latest['period'])
-        previous = next((event for event in rows[1:] if normalized_period(event['period']) == period), None)
-        if not previous or any(not event.get('declared_at') or event.get('adjusted_per_share') is None
-                               for event in (latest, previous)):
-            continue
-        gap = (date.fromisoformat(latest['date']) - date.fromisoformat(previous['date'])).days
+        period = normalized_period(event.get('period'))
+        if event['currency'] and period in COMPARABLE_GAPS:
+            regular[event['currency'], period].append(event)
+    cuts = {}
+    for (currency, period), rows in regular.items():
+        rows.sort(key=lambda event: event['date'])
         earliest, latest_gap = COMPARABLE_GAPS[period]
-        if not earliest <= gap <= latest_gap or not previous['declared_at'] < latest['declared_at'] <= latest['date']:
-            continue
-        current, before = latest['adjusted_per_share'], previous['adjusted_per_share']
-        if Decimal(current) < Decimal(before):
-            cuts.append({'currency': currency, 'period': latest['period'], 'declared_at': latest['declared_at'],
-                         'previous_declared_at': previous['declared_at'], 'previous_per_share': before,
-                         'new_per_share': current})
-    return cuts
+        for previous, latest in zip(rows, rows[1:]):
+            current, before = latest.get('adjusted_per_share'), previous.get('adjusted_per_share')
+            declared_at, previous_declared_at = latest.get('declared_at'), previous.get('declared_at')
+            if current is None or before is None or not declared_at or not previous_declared_at:
+                continue
+            gap = (date.fromisoformat(latest['date']) - date.fromisoformat(previous['date'])).days
+            if not earliest <= gap <= latest_gap or not previous_declared_at < declared_at <= latest['date']:
+                continue
+            if Decimal(current) < Decimal(before) and declared_at > cuts.get(currency, {}).get('declared_at', ''):
+                cuts[currency] = {'currency': currency, 'period': latest['period'], 'declared_at': declared_at,
+                                  'previous_declared_at': previous_declared_at, 'previous_per_share': before,
+                                  'new_per_share': current}
+    return [cuts[currency] for currency in sorted(cuts)]
 
 
 def payment_duplicates(payments, limit=100):

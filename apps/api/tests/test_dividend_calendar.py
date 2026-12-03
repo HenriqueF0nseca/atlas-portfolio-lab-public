@@ -155,6 +155,25 @@ def test_confirmed_cut_requires_comparable_declarations_and_suppresses_only_affe
     assert not declared_dividend_cuts([rows[0], {**rows[1], 'adjusted_per_share': '0.4'}])
 
 
+def test_unchanged_payout_after_cut_does_not_restore_the_trailing_estimate():
+    from atlas.dividends import declared_dividend_cuts
+
+    rows = [
+        {'date': '2026-01-02', 'declared_at': '2025-12-01', 'adjusted_per_share': '0.40'},
+        {'date': '2026-04-02', 'declared_at': '2026-03-02', 'adjusted_per_share': '0.30'},
+        {'date': '2026-07-02', 'declared_at': '2026-06-02', 'adjusted_per_share': '0.30'},
+        {'date': '2026-10-02', 'declared_at': '2026-09-02', 'adjusted_per_share': '0.20'},
+        {'date': '2026-12-31', 'declared_at': '2026-12-01', 'adjusted_per_share': '0.20'},
+    ]
+    rows = [{**row, 'currency': 'USD', 'period': 'Quarterly'} for row in rows]
+    [first_cut] = declared_dividend_cuts(rows[:3])
+    assert first_cut['declared_at'] == '2026-03-02'
+    assert trailing_projection('TEST.US', Decimal(2), rows[:3], changes=[first_cut]) == []
+    [latest_cut] = declared_dividend_cuts(reversed(rows))
+    assert latest_cut['declared_at'] == '2026-09-02'
+    assert latest_cut['previous_per_share'] == '0.30'
+
+
 def test_reconciliation_preserves_unmatched_and_ambiguous_payments():
     from atlas.dividends import reconcile_dividends
 
