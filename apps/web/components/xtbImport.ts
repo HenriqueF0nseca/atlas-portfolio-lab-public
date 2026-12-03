@@ -7,6 +7,8 @@ type Trade = Entry & {side: 'BUY' | 'SELL'; quantity: string; price: string; fee
 type Payment = Entry & Cash & {taxes: Cash[]};
 type Charge = Entry & Cash & {relatedReference?: string; tradeSpecific: boolean};
 type Report = {trades: Trade[]; payments: Payment[]; ignored: number; warnings: string[]; accountCurrency?: string};
+type CashReport = {moves: (Cash & {reference: string; date: string; kind: 'DEPOSIT' | 'WITHDRAWAL'; line: number})[];
+  ignored: number; accountCurrency?: string};
 type Lookup = (path: string) => Promise<{data: Listing[] | Record<string, Listing>}>;
 const symbolPattern = /^[A-Z0-9^_.-]{1,80}$/;
 const unsupported = /\b(?:cfds?|forex|crypto(?:currency)?|futures?|options?|indices|commodities)\b/i;
@@ -20,6 +22,10 @@ const dividendTypes = new Set(['dividend', 'stock dividend', 'etf dividend', 'di
 const taxTypes = new Set(['dividend tax', 'dividend withholding tax', 'imposto sobre dividendos', 'retencao na fonte sobre dividendos']);
 const tradeCommissionTypes = new Set(['stock commission', 'stock purchase commission', 'stock sale commission', 'etf commission',
   'trade commission', 'comissao de negociacao', 'comissao de compra', 'comissao de venda']);
+const depositTypes = new Set(['deposit', 'deposito', 'deposit of funds', 'deposito de fundos']);
+const withdrawalTypes = new Set(['withdrawal', 'levantamento', 'withdrawal of funds', 'levantamento de fundos']);
+const completedStatuses = new Set(['completed', 'executed', 'processed', 'booked', 'settled', 'success', 'successful',
+  'concluido', 'concluida', 'executado', 'executada', 'processado', 'processada', 'liquidado', 'liquidada']);
 const headers = {
   type: ['type', 'tipo', 'tipo de operacao'],
   symbol: ['ticker', 'symbol', 'simbolo', 'codigo'],
@@ -32,6 +38,7 @@ const headers = {
   commission: ['commission', 'trade commission', 'comissao'],
   commissionCurrency: ['commission currency', 'moeda da comissao'],
   relatedReference: ['trade id', 'trade reference', 'dividend id', 'related operation id', 'id da transacao', 'id da operacao associada'],
+  status: ['status', 'estado'],
 };
 
 function normalized(value: unknown) {
@@ -74,7 +81,7 @@ function decimalText(value: bigint) {
 
 function checkCashCurrency(cash: Cash, account?: string) {
   const currency = cash.currency ?? currencyCode(account);
-  if (!currency) throw new Error('Indica a moeda da conta XTB para os dividendos e as comissões.');
+  if (!currency) throw new Error('Indica a moeda da conta XTB para os valores sem moeda.');
   return currency;
 }
 
@@ -89,7 +96,7 @@ function timestamp(cell: unknown) {
   if (Number.isFinite(instant.getTime()) && instant.toISOString().slice(0, 23) === full) return full;
 }
 
-export async function readXtbFile(file: File) {
+async function readXtbWorkbook(file: File) {
   if (file.size > 5_000_000) throw new Error('O relatório Excel pode ter até 5 MB.');
   const [{default: readWorkbook}, {unzipSync}] = await Promise.all([import('read-excel-file/universal'), import('fflate')]);
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -107,19 +114,70 @@ export async function readXtbFile(file: File) {
   } catch {
     throw new Error('Não foi possível ler o Excel. Escolhe um relatório .xlsx da xStation com até 5 MB.');
   }
-  return parseXtbWorkbook(contents);
+  return contents;
 }
 
-export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
+export async function readXtbFile(file: File) {
+  return parseXtbWorkbook(await readXtbWorkbook(file));
+}
+
+export async function readXtbCashFile(file: File) {
+  return parseXtbCashWorkbook(await readXtbWorkbook(file));
+}
+
+function cashSheet(sheets: Sheet<string>[], required: (keyof typeof headers)[]) {
   const cash = sheets.filter(item => cashSheets.has(normalized(item.sheet)));
   if (cash.length !== 1) throw new Error('Exporta da xStation um relatório Excel com a folha Operações em numerário.');
   const rows = cash[0].data;
-  const header = rows.slice(0, 15).findIndex(row => ['type', 'symbol', 'time', 'reference', 'comment'].every(field =>
-    row.some(cell => headers[field as keyof typeof headers].includes(normalized(cell)))));
+  const header = rows.slice(0, 15).findIndex(row => required.every(field =>
+    row.some(cell => headers[field].includes(normalized(cell)))));
   if (header < 0) throw new Error('O cabeçalho das operações em numerário da XTB não foi reconhecido.');
   const column = (key: keyof typeof headers) => rows[header].findIndex(cell => headers[key].includes(normalized(cell)));
   const columns = Object.fromEntries((Object.keys(headers) as (keyof typeof headers)[]).map(key => [key, column(key)])) as
     Record<keyof typeof headers, number>;
+  return {rows, header, columns, accountCurrency: reportCurrency(rows.slice(0, header))};
+}
+
+export function parseXtbCashWorkbook(sheets: Sheet<string>[]): CashReport {
+  const {rows, header, columns, accountCurrency} = cashSheet(sheets, ['type', 'time', 'reference', 'amount']);
+  const moves: CashReport['moves'] = [];
+  let ignored = 0;
+  for (const [index, row] of rows.slice(header + 1).entries()) {
+    const type = normalized(row[columns.type]);
+    if (!type || type === 'total') continue;
+    const kind = depositTypes.has(type) ? 'DEPOSIT' : withdrawalTypes.has(type) ? 'WITHDRAWAL' : undefined;
+    const status = normalized(row[columns.status]);
+    if (!kind || (status && !completedStatuses.has(status))) {
+      ignored++;
+      continue;
+    }
+    const line = header + index + 2;
+    const time = timestamp(row[columns.time]);
+    const amount = decimal(row[columns.amount]);
+    const reference = String(row[columns.reference] ?? '').trim();
+    const rawCurrency = String(row[columns.currency] ?? '').trim();
+    const currency = currencyCode(rawCurrency);
+    if (!time || !amount || !reference || reference.length > 116 || /[\u0000-\u001f\u007f]/.test(reference) ||
+        (rawCurrency && !currency) || (kind === 'DEPOSIT' ? minor(amount) <= 0n : minor(amount) >= 0n)) {
+      throw new Error('Linha ' + line + ' da XTB · Verifica a referência, a data, a moeda e o sinal do montante.');
+    }
+    moves.push({reference, date: time.slice(0, 10), kind, amount: amount.replace(/^-/, ''), currency, line});
+  }
+  if (!moves.length) throw new Error('O relatório da XTB não contém depósitos ou levantamentos concluídos.');
+  if (moves.length > 500) throw new Error('O extrato pode conter até 500 registos. Reduz o intervalo de datas.');
+  return {moves, accountCurrency, ignored};
+}
+
+export function xtbCashCsv(report: CashReport, fallbackCurrency?: string) {
+  const rows = report.moves.map(row => {
+    const currency = checkCashCurrency(row, report.accountCurrency ?? fallbackCurrency);
+    return ['"XTB:' + row.reference.replaceAll('"', '""') + '"', row.date, row.kind, currency, row.amount].join(';');
+  });
+  return {csv: ['referencia;data;tipo;moeda;valor', ...rows].join('\n'), lines: report.moves.map(row => row.line)};
+}
+
+export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
+  const {rows, header, columns, accountCurrency} = cashSheet(sheets, ['type', 'symbol', 'time', 'reference', 'comment']);
   const trades: Trade[] = [];
   const payments: Payment[] = [];
   const commissions: Charge[] = [];
@@ -206,7 +264,7 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
   }
   trades.sort((left, right) => left.time.localeCompare(right.time) || left.line - right.line);
   payments.sort((left, right) => left.time.localeCompare(right.time) || left.line - right.line);
-  return {trades, payments, ignored, warnings, accountCurrency: reportCurrency(rows.slice(0, header))};
+  return {trades, payments, ignored, warnings, accountCurrency};
 }
 
 export async function resolveXtbListings(symbols: string[], overrides: Record<string, string>, get: Lookup) {

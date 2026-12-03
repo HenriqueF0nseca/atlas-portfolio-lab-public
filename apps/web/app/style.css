@@ -497,6 +497,11 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .transaction-import fieldset {min-width:0;display:grid;gap:8px}
 .transaction-import pre {max-width:100%;overflow:auto}
 .transaction-import dd {overflow-wrap:anywhere}
+.cash-import input[type="file"],.cash-import button,.transaction-import input[type="file"],.import-inline-choice {min-height:44px}
+.cash-import #importar-extrato > summary {min-height:44px;align-content:center}
+.import-cash-link {text-decoration:underline;text-underline-offset:3px}
+.import-inline-choice {display:flex;align-items:center}
+.import-inline-choice input {width:20px;height:20px;margin:0}
 .import-history code {overflow-wrap:anywhere}
 .cash-annual {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px}
 .cash-annual dt,.cash-months dt {color:var(--text-muted);font-size:12px}

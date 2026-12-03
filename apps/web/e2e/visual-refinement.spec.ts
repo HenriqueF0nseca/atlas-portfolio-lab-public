@@ -101,6 +101,27 @@ test('trade, import and cash forms follow their visible keyboard order', async (
   await expect(cash.getByLabel('Montante', {exact: true})).toBeFocused();
 });
 
+test('cash import opens from the transaction link and fits touch controls at 320px', async ({page}, info) => {
+  test.skip(info.project.name !== 'mobile', 'Percurso de toque');
+  await page.setViewportSize({width: 320, height: 800});
+  await page.route('**/api/v1/portfolios', route => route.fulfill({json: [{id: 'demo', name: 'Demonstração'}]}));
+  await page.goto('/transactions?account=demo');
+  await expect(page.locator('.transaction-import select').first().locator('option')).toHaveCount(2);
+  await page.getByText('Importar transações e dividendos', {exact: true}).press('Enter');
+  await page.getByLabel('Destino da importação').selectOption('demo');
+  await page.getByLabel('Formato do lote').selectOption('xtb');
+  await page.getByRole('link', {name: 'Importar extrato de caixa'}).click();
+
+  await expect(page).toHaveURL(/\/movements\?account=demo#importar-extrato$/);
+  const file = page.getByLabel('Ficheiro do extrato');
+  await expect(file).toBeVisible();
+  await expect(file).toHaveAccessibleDescription(/Excel da xStation/);
+  expect((await file.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  const preview = page.getByRole('button', {name: 'Pré-visualizar extrato'});
+  expect((await preview.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 for (const width of [320, 390, 768, 1280]) {
 test(`layouts handle dense positions and mixed currencies at ${width}px`, async ({page}, info) => {
   test.skip(info.project.name !== (width < 500 ? 'mobile' : 'desktop'), 'Um projeto por largura');

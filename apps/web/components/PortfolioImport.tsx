@@ -303,10 +303,12 @@ export default function PortfolioImport({accounts = [], onImported}: {
         {format === 'json' ? <label>Transações e dividendos em JSON<textarea key="json" name="batch" rows={6} required readOnly={busy}
           aria-invalid={batchInvalid || undefined} aria-describedby={batchInvalid ? descriptions : undefined}
           placeholder={'{"transactions":[...],"payments":[...]}'}/></label> : format === 'xtb' ? <>
-          <p>Usa o Excel da xStation com a folha Operações em numerário. O Atlas lê compras, vendas, dividendos e comissões associadas a uma transação. Depósitos e levantamentos ficam fora do lote.</p>
+          <p>Usa o Excel da xStation com a folha Operações em numerário. O Atlas lê compras, vendas, dividendos e comissões associadas a uma transação.</p>
+          <p>Para depósitos e levantamentos, usa <Link className="import-cash-link" href={destination
+            ? '/movements?account=' + encodeURIComponent(destination) + '#importar-extrato' : '/movements'}>Importar extrato de caixa</Link>.</p>
           {xtb && <p role="status">Compras e vendas lidas · {xtb.trades.length}. Outras linhas ignoradas · {xtb.ignored}.</p>}
           {xtb && <p role="status">Dividendos lidos · {xtb.payments.length}. Transações com comissão · {xtb.trades.filter(row => row.fees.length).length}.</p>}
-          {xtb && xtb.payments.length > 0 && xtb.trades.length > 0 && <label>
+          {xtb && xtb.payments.length > 0 && xtb.trades.length > 0 && <label className="import-inline-choice">
             <input type="checkbox" checked={dividendsOnly} disabled={busy} onChange={event => {
               setDividendsOnly(event.target.checked); setMissingListings([]);
             }}/> Importar apenas dividendos

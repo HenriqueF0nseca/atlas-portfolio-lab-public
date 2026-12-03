@@ -70,7 +70,7 @@ export default function CashMovements({account = 'aggregated', currency}: {accou
     <AccountRouteSelect account={account} route="/movements" currency={currency}/>
     <CashBalances account={account} refresh={attempt} onSaved={() => setAttempt(value => value + 1)}/>
     <CashStatement account={account} refresh={attempt}/>
-    {account !== 'aggregated' && <CashImport account={account} onSaved={() => {
+    {account !== 'aggregated' && <CashImport key={account} account={account} onSaved={() => {
       setResult(undefined); setAttempt(value => value + 1);
     }}/>}
     <section className="panel cash-movements">

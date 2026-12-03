@@ -336,8 +336,7 @@ test('CSV upload reads the file and prepares its mapped operations', async ({pag
   await expect(page.getByRole('region', {name: 'Pré-visualização da importação'})).toContainText('Operações validadas · 1');
 });
 
-function demoXtbWorkbook() {
-  const rows = [
+function demoXtbWorkbook(rows = [
     ['Account', 'demo'],
     ['Currency', 'EUR'],
     ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount', 'Product', 'Commission'],
@@ -345,7 +344,7 @@ function demoXtbWorkbook() {
     ['Dividend', 'AMD.US', '2026-01-03 09:00:00', 'div-test', '', '2', 'Stock'],
     ['Dividend tax', 'AMD.US', '2026-01-03 09:00:00', 'tax-test', '', '-0.3', 'Stock'],
     ['Stock purchase', 'AMD.US', '2026-01-02 10:00:00', 'buy-test', 'OPEN BUY 0.25/1 @ 223.47', '-50', 'Stock', '-1'],
-  ];
+  ]) {
   const sheet = rows.map((row, index) => {
     const number = index + 1;
     const cells = row.map((cell, column) => '<c r="' + 'ABCDEFGH'[column] + number +
@@ -423,6 +422,47 @@ test('XTB Excel upload reviews trades, fees and dividends before saving', async 
   await review.getByRole('button', {name: 'Confirmar importação'}).click();
   await expect(page.getByText(/Operações importadas · 0. Dividendos importados · 1/)).toBeVisible();
   expect(saves).toBe(1);
+});
+
+test('XTB Excel cash upload asks for currency and sends only deposits and withdrawals', async ({page}) => {
+  let inserted = false;
+  const csv = ['referencia;data;tipo;moeda;valor', '"XTB:deposit-test";2026-01-02;DEPOSIT;EUR;15.125',
+    '"XTB:withdraw-test";2026-01-03;WITHDRAWAL;USD;5'].join('\n');
+  await page.route('**/api/v1/portfolios/demo/cash-imports/preview', route => {
+    expect(route.request().postDataJSON()).toEqual({csv});
+    return route.fulfill({json: {ready: inserted ? 0 : 2, duplicates: inserted ? 2 : 0, issues: [], preview_token: 'fixture',
+      summary: inserted ? [] : [{kind: 'DEPOSIT', currency: 'EUR', count: 1, amount: '15.125'},
+        {kind: 'WITHDRAWAL', currency: 'USD', count: 1, amount: '5'}]}});
+  });
+  await page.route('**/api/v1/portfolios/demo/cash-imports', route => {
+    expect(route.request().postDataJSON()).toEqual({csv, preview_token: 'fixture'});
+    inserted = true;
+    return route.fulfill({json: {inserted: 2, duplicates: 0}});
+  });
+  const fixture = demoXtbWorkbook([
+    ['Type', 'Time', 'ID', 'Amount', 'Currency'],
+    ['Deposit', '2026-01-02', 'deposit-test', '15.125'],
+    ['Withdrawal', '2026-01-03', 'withdraw-test', '-5', 'USD'],
+    ['Dividend', '2026-01-04', 'div-test', '2', 'USD'],
+  ]);
+  await page.goto('/movements?account=demo');
+  const trigger = page.getByText('Importar extrato de caixa', {exact: true});
+  await trigger.press('Enter');
+  await page.getByLabel('Ficheiro do extrato').setInputFiles({name: 'relatorio.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: fixture});
+  await page.getByLabel('Moeda da conta XTB').fill('EUR');
+  const previewButton = page.getByRole('button', {name: 'Pré-visualizar extrato'});
+  await previewButton.click();
+  const review = page.getByRole('region', {name: 'Pré-visualização do extrato'});
+  await expect(review).toContainText('Registos novos · 2');
+  await expect(review).toContainText('Depósito');
+  await expect(review).toContainText('Levantamento');
+  expect(inserted).toBe(false);
+  await review.getByRole('button', {name: 'Importar registos'}).click();
+  await expect(page.getByText('Extrato importado. Registos novos · 2 | Já existentes · 0')).toBeVisible();
+  await previewButton.click();
+  await expect(review).toContainText('Já existentes · 2');
+  await expect(review.getByRole('button', {name: 'Importar registos'})).toBeDisabled();
 });
 
 test('CSV mapping is restored for the same headers and separator', async ({page}) => {

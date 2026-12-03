@@ -13,7 +13,7 @@ test('cash imports require preview and show native currency totals before saving
   });
   await page.goto('/movements?account=demo');
   await page.getByText('Importar extrato de caixa', {exact: true}).click();
-  await page.getByLabel('Ficheiro CSV do extrato').setInputFiles({name: 'teste.csv', mimeType: 'text/csv', buffer: Buffer.from(csv)});
+  await page.getByLabel('Ficheiro do extrato').setInputFiles({name: 'teste.csv', mimeType: 'text/csv', buffer: Buffer.from(csv)});
   await page.getByRole('button', {name: 'Pré-visualizar extrato'}).click();
   const preview = page.getByRole('region', {name: 'Pré-visualização do extrato'});
   await expect(preview).toContainText(/Depósito.*12,25/);

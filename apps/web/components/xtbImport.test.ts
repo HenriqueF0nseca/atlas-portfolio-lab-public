@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
-import {parseXtbWorkbook, resolveXtbListings, xtbPayments, xtbTransactions} from './xtbImport';
+import {parseXtbCashWorkbook, parseXtbWorkbook, resolveXtbListings, xtbCashCsv, xtbPayments, xtbTransactions} from './xtbImport';
 
 const workbook = [{sheet: 'Closed Positions', data: [['Symbol', 'Volume'], ['AMD.US', '25']]},
   {sheet: 'Cash Operations', data: [
@@ -12,6 +12,34 @@ const workbook = [{sheet: 'Closed Positions', data: [['Symbol', 'Volume'], ['AMD
   ]}];
 
 describe('XTB cash operations workbook', () => {
+  it('converts only completed deposits and withdrawals to stable cash records', () => {
+    const report = parseXtbCashWorkbook([{sheet: 'Operações em numerário', data: [
+      ['Moeda da conta: EUR'],
+      ['Tipo', 'Hora', 'ID', 'Montante', 'Moeda', 'Estado'],
+      ['Depósito', '03.01.2026 10:00:00', 'dep-1', '250,12345678', null, 'Concluído'],
+      ['Withdrawal', '2026-02-01 10:00:00', 'out-1', '-21.50', 'USD', 'Completed'],
+      ['Depósito', '03.01.2026 10:00:00', 'pending', '10', 'EUR', 'Pendente'],
+      ['Transfer', '2026-02-01', 'internal', '20', 'EUR', 'Completed'],
+      ['Dividend', '2026-02-01', 'income', '20', 'EUR', 'Completed'],
+      ['Total', null, null, '100'],
+    ]}]);
+    expect(report.ignored).toBe(3);
+    expect(xtbCashCsv(report)).toEqual({
+      csv: 'referencia;data;tipo;moeda;valor\n"XTB:dep-1";2026-01-03;DEPOSIT;EUR;250.12345678\n"XTB:out-1";2026-02-01;WITHDRAWAL;USD;21.50',
+      lines: [3, 4],
+    });
+  });
+
+  it('requires a cash currency and rejects a withdrawal with a credit sign', () => {
+    const header = ['Type', 'Time', 'ID', 'Amount'];
+    const sheet = {sheet: 'Cash Operations', data: [header, ['Withdrawal', '2026-02-01', 'out-1', '-21.50']]};
+    const report = parseXtbCashWorkbook([sheet]);
+    expect(() => xtbCashCsv(report)).toThrow(/moeda da conta XTB/i);
+    expect(xtbCashCsv(report, 'GBP').csv).toContain(';WITHDRAWAL;GBP;21.50');
+    expect(() => parseXtbCashWorkbook([{...sheet, data: [header, ['Withdrawal', '2026-02-01', 'out-1', '21.50']]}]))
+      .toThrow(/Linha 2/);
+  });
+
   it('uses the executed fraction, records signs from the operation, and orders the trades', () => {
     const report = parseXtbWorkbook(workbook);
     expect(report.ignored).toBe(0);
