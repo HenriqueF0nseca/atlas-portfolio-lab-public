@@ -24,7 +24,7 @@ function CashFields() {
   return <>
     <label>Categoria<input name="category" required maxLength={60}/></label>
     <label>Moeda<input name="currency" defaultValue="EUR" required minLength={3} maxLength={3} pattern="[A-Za-z]{3}"/></label>
-    <label>Montante<input name="amount" type="number" required min="0.00000001" step="0.00000001"/></label>
+    <label>Montante<input name="amount" type="number" inputMode="decimal" required min="0.00000001" step="0.00000001"/></label>
   </>;
 }
 

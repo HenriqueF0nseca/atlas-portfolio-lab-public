@@ -43,7 +43,7 @@ export default function CashEntryCorrection({entry, onSaved}: {entry: CashEntry;
       {entry.kind === 'TRANSFER' && <p>O valor e a data são atualizados na conta de origem e na de destino.</p>}
       <form key={entry.version ?? 1} onSubmit={save}>
         <label>Data corrigida<input type="date" name="date" defaultValue={entry.date} max={new Date().toISOString().slice(0, 10)} required/></label>
-        <label>Valor corrigido<input type="number" name="amount" defaultValue={entry.amount} required min="0.00000001" step="0.00000001"/></label>
+        <label>Valor corrigido<input type="number" inputMode="decimal" name="amount" defaultValue={entry.amount} required min="0.00000001" step="0.00000001"/></label>
         <label>Motivo da correção<input name="reason" required maxLength={240}/></label>
         <button disabled={busy}>{busy ? 'A guardar…' : 'Guardar correção de caixa'}</button>
       </form>

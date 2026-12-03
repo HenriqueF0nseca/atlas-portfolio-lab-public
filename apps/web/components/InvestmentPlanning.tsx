@@ -50,11 +50,11 @@ export default function InvestmentPlanning() {
       <p className="muted">Introduz um objetivo em dinheiro de hoje e três hipóteses de retorno para comparar o efeito da inflação e dos reforços.</p>
       <form aria-label="Hipóteses do planeamento" onSubmit={calculate}>
         <label>Moeda<select name="currency" defaultValue="EUR">{displayCurrencies.map(unit => <option key={unit}>{unit}</option>)}</select></label>
-        <label>Objetivo em dinheiro de hoje<input name="target" type="number" required min="0.01" max="1000000000000" step="0.01"/></label>
-        <label>Montante inicial<input name="initial" type="number" required min="0" max="1000000000000" step="0.01" defaultValue="0"/></label>
-        <label>Reforço mensal<input name="monthly" type="number" required min="0" max="1000000000000" step="0.01" defaultValue="0"/></label>
-        <label>Horizonte em anos<input name="years" type="number" required min="1" max="50" defaultValue="10"/></label>
-        <label>Inflação anual (%)<input name="inflation_percent" type="number" required min="0" max="50" step="0.01"/></label>
+        <label>Objetivo em dinheiro de hoje<input name="target" type="number" inputMode="decimal" required min="0.01" max="1000000000000" step="0.01"/></label>
+        <label>Montante inicial<input name="initial" type="number" inputMode="decimal" required min="0" max="1000000000000" step="0.01" defaultValue="0"/></label>
+        <label>Reforço mensal<input name="monthly" type="number" inputMode="decimal" required min="0" max="1000000000000" step="0.01" defaultValue="0"/></label>
+        <label>Horizonte em anos<input name="years" type="number" inputMode="numeric" required min="1" max="50" defaultValue="10"/></label>
+        <label>Inflação anual (%)<input name="inflation_percent" type="number" inputMode="decimal" required min="0" max="50" step="0.01"/></label>
         {names.map(name => <label key={name}>{name} · Retorno anual (%)
           <input name="return_percent" type="number" required min="-99.99" max="50" step="0.01"/>
         </label>)}

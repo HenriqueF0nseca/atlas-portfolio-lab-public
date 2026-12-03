@@ -44,8 +44,8 @@ export default function SplitSettlementForm({account, onSaved}: {account: string
       <TransactionInstrument selection={asset} onSelect={setAsset}/>
       <label>Data do reverse split<input name="split_date" type="date" required/></label>
       <label>Data do pagamento<input name="payment_date" type="date" required/></label>
-      <label>Fração liquidada<input name="quantity" type="number" min="0.00000001" max="0.99999999" step="0.00000001" required/></label>
-      <label>Valor recebido{asset && ' · ' + asset.currency}<input name="amount" type="number" min="0.00000001" step="0.00000001" required/></label>
+      <label>Fração liquidada<input name="quantity" type="number" inputMode="decimal" min="0.00000001" max="0.99999999" step="0.00000001" required/></label>
+      <label>Valor recebido{asset && ' · ' + asset.currency}<input name="amount" type="number" inputMode="decimal" min="0.00000001" step="0.00000001" required/></label>
       <label>Referência do evento<input name="reference" maxLength={160} required/></label>
       <button disabled={!asset || busy}>{busy ? 'A guardar…' : 'Guardar liquidação'}</button>
     </form>

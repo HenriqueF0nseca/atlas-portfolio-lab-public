@@ -75,7 +75,7 @@ export default function PriceAlerts({id, currency}: {id: string; currency: strin
       <form onSubmit={submit}>
         <label>Condição<select name="direction">{Object.entries(directions).map(([key, label]) =>
           <option key={key} value={key}>{label}</option>)}</select></label>
-        <label>Preço-alvo em {currency}<input name="threshold" type="number" min="0.00000001" step="0.00000001" required/></label>
+        <label>Preço-alvo em {currency}<input name="threshold" type="number" inputMode="decimal" min="0.00000001" step="0.00000001" required/></label>
         <button disabled={saving}>Guardar limite de preço</button>
       </form>
       {error && <p role="alert">{error}</p>}

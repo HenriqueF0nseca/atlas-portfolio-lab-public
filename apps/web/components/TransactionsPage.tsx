@@ -227,7 +227,7 @@ export default function TransactionsPage({account: initialAccount = 'aggregated'
         {listingError && <p role="alert">{listingError}</p>}
         <label>Data<input id="trade-input-date" type="date" name="date" max={new Date().toISOString().slice(0, 10)} required {...inputError('date')}/>{errorText('date')}</label>
         <label>Hora local de execução (opcional)<input id="trade-input-execution_time" type="time" name="execution_time" step="1" {...inputError('execution_time')}/>{errorText('execution_time')}</label>
-        <label>Ordem no dia (opcional)<input id="trade-input-day_order" type="number" name="day_order" min="1" max="1000000" {...inputError('day_order')}/>{errorText('day_order')}</label>
+        <label>Ordem no dia (opcional)<input id="trade-input-day_order" type="number" inputMode="numeric" name="day_order" min="1" max="1000000" {...inputError('day_order')}/>{errorText('day_order')}</label>
         <label>Operação<select name="side"><option value="BUY">Compra</option><option value="SELL">Venda</option></select></label>
         <label>Quantidade<input id="trade-input-quantity" name="quantity" type="number" inputMode="decimal" min="0.00000001" step="0.00000001" required {...inputError('quantity')}/>{errorText('quantity')}</label>
         <label>Preço unitário<input id="trade-input-price" name="price" type="number" inputMode="decimal" min="0.00000001" step="0.00000001" required {...inputError('price')}/>{errorText('price')}</label>

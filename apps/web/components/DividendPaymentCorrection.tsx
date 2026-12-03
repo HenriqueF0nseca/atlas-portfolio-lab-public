@@ -50,9 +50,9 @@ export default function DividendPaymentCorrection({payment, onSaved}: {payment: 
       <form key={payment.version ?? 1} onSubmit={save}>
         <label>Data corrigida<input name="payment_date" type="date" required defaultValue={payment.payment_date}/></label>
         <label>Moeda corrigida<input name="currency" pattern="[A-Za-z]{3}" maxLength={3} required defaultValue={payment.currency}/></label>
-        <label>Líquido corrigido<input name="received_amount" type="number" step="0.00000001" min="0.00000001"
+        <label>Líquido corrigido<input name="received_amount" type="number" inputMode="decimal" step="0.00000001" min="0.00000001"
           required defaultValue={payment.received_amount}/></label>
-        <label>Retenção corrigida<input name="withheld_tax" type="number" step="0.00000001" min="0" defaultValue={payment.withheld_tax ?? ''}/></label>
+        <label>Retenção corrigida<input name="withheld_tax" type="number" inputMode="decimal" step="0.00000001" min="0" defaultValue={payment.withheld_tax ?? ''}/></label>
         <label>Motivo da correção<input name="reason" maxLength={240} required/></label>
         <button disabled={busy}>{busy ? 'A guardar…' : 'Guardar correção de dividendo'}</button>
       </form>

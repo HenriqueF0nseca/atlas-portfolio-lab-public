@@ -96,13 +96,13 @@ export default function CashEntryForm({account, onSaved}: {account: string; onSa
       {kind !== 'DEPOSIT' && <label>Conta de origem<select key="from" name="from_portfolio_id" required defaultValue={account === 'aggregated' ? '' : account} {...issueProps('from_portfolio_id')}>{accountOptions}</select></label>}
       {kind !== 'WITHDRAWAL' && <label>Conta de destino<select key="to" name="to_portfolio_id" required defaultValue={kind === 'DEPOSIT' && account !== 'aggregated' ? account : ''} {...issueProps('to_portfolio_id')}>{accountOptions}</select></label>}
       {kind === 'FX' ? <>
-        <label>Montante enviado<input name="from_amount" type="number" min="0.00000001" step="0.00000001" required {...issueProps('from_amount')}/></label>
+        <label>Montante enviado<input name="from_amount" type="number" inputMode="decimal" min="0.00000001" step="0.00000001" required {...issueProps('from_amount')}/></label>
         <label>Moeda de origem<input name="from_currency" pattern="[A-Z]{3}" maxLength={3} required {...issueProps('from_currency')}/></label>
-        <label>Montante recebido<input name="to_amount" type="number" min="0.00000001" step="0.00000001" required {...issueProps('to_amount')}/></label>
+        <label>Montante recebido<input name="to_amount" type="number" inputMode="decimal" min="0.00000001" step="0.00000001" required {...issueProps('to_amount')}/></label>
         <label>Moeda de destino<input name="to_currency" pattern="[A-Z]{3}" maxLength={3} required {...issueProps('to_currency')}/></label>
-        <label>Comissão na moeda de origem<input name="fee" type="number" min="0" step="0.00000001" defaultValue="0" required {...issueProps('fee')}/></label>
+        <label>Comissão na moeda de origem<input name="fee" type="number" inputMode="decimal" min="0" step="0.00000001" defaultValue="0" required {...issueProps('fee')}/></label>
       </> : <>
-        <label>Montante<input name="amount" type="number" min="0.00000001" step="any" required {...issueProps('amount')}/></label>
+        <label>Montante<input name="amount" type="number" inputMode="decimal" min="0.00000001" step="any" required {...issueProps('amount')}/></label>
         <label>Moeda<input name="currency" pattern="[A-Z]{3}" maxLength={3} required {...issueProps('currency')}/></label>
       </>}
       <button disabled={busy || !accounts?.length}>{busy ? 'A guardar…' : 'Guardar movimento'}</button>

@@ -45,9 +45,9 @@ export default function DividendScenario({account, hidden, unit}: {account: stri
     <summary>Cenário plurianual</summary>
     <p className="muted">O primeiro ano usa a estimativa bruta. Nos anos seguintes, a variação anual e o rendimento do reinvestimento integral incidem sobre o total do ano anterior. Os pagamentos anunciados mantêm-se no calendário.</p>
     <form onSubmit={calculate} aria-label="Hipóteses do cenário de dividendos">
-      <label>Anos<input name="scenario_years" type="number" min="1" max="10" defaultValue="5" required/></label>
+      <label>Anos<input name="scenario_years" type="number" inputMode="numeric" min="1" max="10" defaultValue="5" required/></label>
       <label>Variação anual (%)<input name="growth_percent" type="number" min="-100" max="100" step="0.01" defaultValue="0" required/></label>
-      <label>Rendimento do reinvestimento (%)<input name="reinvestment_yield_percent" type="number" min="0" max="100"
+      <label>Rendimento do reinvestimento (%)<input name="reinvestment_yield_percent" type="number" inputMode="decimal" min="0" max="100"
         step="0.01" defaultValue="0" required/></label>
       <button disabled={busy}>{busy ? 'A calcular…' : 'Calcular cenário'}</button>
     </form>

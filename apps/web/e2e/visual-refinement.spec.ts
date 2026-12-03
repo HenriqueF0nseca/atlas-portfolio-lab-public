@@ -122,6 +122,31 @@ test('cash import opens from the transaction link and fits touch controls at 320
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test.describe('numeric entry with touch enabled', () => {
+  test.use({hasTouch: true});
+
+  test('cash and trade forms request the appropriate keyboard', async ({page}, info) => {
+    test.skip(info.project.name !== 'mobile', 'Percurso de toque');
+    await page.setViewportSize({width: 320, height: 800});
+    await page.route('**/api/v1/portfolios', route => route.fulfill({json: [{id: 'demo', name: 'Demonstração'}]}));
+    await page.goto('/movements?account=demo');
+    const cashSummary = page.getByText('Registar movimento de caixa', {exact: true});
+    await cashSummary.tap();
+    const amount = page.locator('details').filter({has: cashSummary}).getByLabel('Montante', {exact: true});
+    await amount.tap();
+    await expect(amount).toBeFocused();
+    await expect(amount).toHaveAttribute('inputmode', 'decimal');
+    await amount.fill('12.34');
+    await expect(amount).toHaveValue('12.34');
+
+    await page.goto('/transactions?account=demo');
+    await page.getByRole('link', {name: 'Adicionar transação', exact: true}).tap();
+    const trade = page.getByRole('dialog', {name: 'Registo manual'});
+    await expect(trade.getByLabel('Ordem no dia (opcional)')).toHaveAttribute('inputmode', 'numeric');
+    await expect(trade.getByLabel('Quantidade')).toHaveAttribute('inputmode', 'decimal');
+  });
+});
+
 for (const width of [320, 390, 768, 1280]) {
 test(`layouts handle dense positions and mixed currencies at ${width}px`, async ({page}, info) => {
   test.skip(info.project.name !== (width < 500 ? 'mobile' : 'desktop'), 'Um projeto por largura');

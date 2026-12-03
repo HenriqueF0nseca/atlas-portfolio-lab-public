@@ -156,8 +156,8 @@ export function ReceivedDividends({account, year, hidden, month, setMonth, unit,
         <label>Identificador do ativo<input name="instrument_id" placeholder="Ex.: AMD.US" required/></label>
         <label>Data de pagamento<input name="payment_date" type="date" required/></label>
         <label>Moeda do pagamento<input name="currency" pattern="[A-Za-z]{3}" maxLength={3} required/></label>
-        <label>Valor recebido<input name="received_amount" type="number" min="0.00000001" step="any" required/></label>
-        <label>Imposto retido na moeda do pagamento, se conhecido<input name="withheld_tax" type="number" min="0" step="any"/></label>
+        <label>Valor recebido<input name="received_amount" type="number" inputMode="decimal" min="0.00000001" step="any" required/></label>
+        <label>Imposto retido na moeda do pagamento, se conhecido<input name="withheld_tax" type="number" inputMode="decimal" min="0" step="any"/></label>
         <button disabled={busy || !target}>{busy ? 'A guardar…' : 'Guardar pagamento'}</button>
       </form>
       {saved && <p role="status">Pagamento guardado.</p>}

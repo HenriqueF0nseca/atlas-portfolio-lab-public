@@ -35,7 +35,7 @@ function ValuationForm({asset, day, onSaved}: {asset: Asset; day: string; onSave
   return <details><summary>Registar avaliação</summary>
     <form onSubmit={save}>
       <label>Data da avaliação<input name="date" type="date" defaultValue={day} max={new Date().toISOString().slice(0, 10)} required/></label>
-      <label>Valor em {asset.currency}<input name="amount" type="number" min="0" step="0.00000001" required/></label>
+      <label>Valor em {asset.currency}<input name="amount" type="number" inputMode="decimal" min="0" step="0.00000001" required/></label>
       <p className="muted">Guardar na mesma data atualiza a avaliação desse dia.</p>
       <button disabled={busy}>{busy ? 'A guardar…' : 'Guardar avaliação'}</button>
     </form>
