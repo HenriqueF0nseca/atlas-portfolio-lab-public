@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import {useEffect, useRef, useState, type KeyboardEvent, type RefObject} from 'react';
 import {api} from './api';
-import LiveQuote from './LiveQuote';
+import LiveQuote, {QuoteSummary} from './LiveQuote';
 import PriceAlerts from './PriceAlerts';
 import PriceAlertMonitor from './PriceAlertMonitor';
 import ViewState from './ViewState';
 import {useInstrumentSearch, type Instrument} from './useInstrumentSearch';
+import {useInstrumentQuotes, type QuoteObservation} from './useInstrumentQuotes';
 import {usePageQuery} from './usePageQuery';
 
 const commonQueries = ['AMD', 'META', 'SPY', 'VWCE'];
@@ -32,7 +33,7 @@ function MarketPage({view, children}: {view: 'search' | 'watchlist'; children: R
   </div>;
 }
 
-function InstrumentList({assets, action, expanded, marketReturn, onOpen, listRef, onKeys}: {
+function InstrumentList({assets, action, expanded, marketReturn, onOpen, listRef, onKeys, quotes}: {
   assets: Instrument[];
   action?: (item: Instrument) => React.ReactNode;
   expanded?: (item: Instrument) => React.ReactNode;
@@ -40,6 +41,7 @@ function InstrumentList({assets, action, expanded, marketReturn, onOpen, listRef
   onOpen?: () => void;
   listRef?: RefObject<HTMLUListElement | null>;
   onKeys?: (event: KeyboardEvent<HTMLUListElement>) => void;
+  quotes?: Record<string, QuoteObservation>;
 }) {
   return <ul ref={listRef} onKeyDown={onKeys} className="market-list" aria-label="Ativos">
     {assets.map(item => <li key={item.id}>
@@ -47,7 +49,8 @@ function InstrumentList({assets, action, expanded, marketReturn, onOpen, listRef
         href={'/instruments/' + encodeURIComponent(item.id) + (marketReturn ?? '')}>
         <span className="market-symbol" aria-hidden="true">{item.id.split('.')[0].slice(0, 4)}</span>
         <span className="market-name"><strong>{item.name}</strong>
-          <span>{item.id}{item.isin && ' · ' + item.isin}{item.instrument_type && ' · ' + item.instrument_type}</span></span>
+          <span>{item.id}{item.isin && ' · ' + item.isin}{item.instrument_type && ' · ' + item.instrument_type}</span>
+          {quotes && <QuoteSummary className="muted" observation={quotes[item.id]}/>}</span>
         <span className="market-listing"><span>{item.exchange}</span><strong>{item.currency}</strong></span>
       </Link>
       {action?.(item)}</div>
@@ -247,6 +250,7 @@ export function Watchlist() {
   const term = filter.trim().toLocaleLowerCase('pt-PT');
   const visible = items?.filter(item => (item.name + ' ' + item.id).toLocaleLowerCase('pt-PT').includes(term))
     .sort((left, right) => left[order].localeCompare(right[order], 'pt-PT') || left.id.localeCompare(right.id, 'pt-PT')) ?? [];
+  const quotes = useInstrumentQuotes(items?.map(item => item.id) ?? []);
   return <MarketPage view="watchlist">
     <PriceAlertMonitor/>
     <section className="market-results" aria-label="Ativos em acompanhamento">
@@ -265,7 +269,7 @@ export function Watchlist() {
       {error && <ViewState kind="error" title="Watchlist indisponível"><p>{error}</p>
         {!items && <button onClick={() => {setError(''); setAttempt(value => value + 1);}}>Tentar novamente</button>}
       </ViewState>}
-      {!items ? !error && <ViewState kind="loading" title="A obter watchlist…"/> : visible.length ? <InstrumentList assets={visible} action={item =>
+      {!items ? !error && <ViewState kind="loading" title="A obter watchlist…"/> : visible.length ? <InstrumentList assets={visible} quotes={quotes} action={item =>
         <div className="market-actions">
           <button aria-expanded={quote?.id === item.id} onClick={() => setQuote(quote?.id === item.id ? undefined : item)}>Cotação</button>
           <button disabled={Boolean(pending)} aria-label={'Remover ' + item.name} title="Remover da watchlist" onClick={() => remove(item)}>×</button>

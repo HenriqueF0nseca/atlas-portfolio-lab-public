@@ -2,13 +2,13 @@ import {useEffect, useState} from 'react';
 import {api} from './api';
 import type {Quote} from './LiveQuote';
 
-type Observation = {quote?: Quote; failed?: boolean};
+export type QuoteObservation = {quote?: Quote; failed?: boolean};
 const defaultRefreshSeconds = 60;
 const simultaneousRequests = 4;
 
-export function usePositionQuotes(ids: string[]) {
+export function useInstrumentQuotes(ids: string[]) {
   const key = JSON.stringify([...new Set(ids)].sort());
-  const [state, setState] = useState<{key: string; observations: Record<string, Observation>}>();
+  const [state, setState] = useState<{key: string; observations: Record<string, QuoteObservation>}>();
 
   useEffect(() => {
     const symbols: string[] = JSON.parse(key);
@@ -20,7 +20,7 @@ export function usePositionQuotes(ids: string[]) {
 
     async function check(symbol: string) {
       let delay = defaultRefreshSeconds;
-      let observation: Observation;
+      let observation: QuoteObservation;
       try {
         const quote: Quote = await api(`instruments/${encodeURIComponent(symbol)}/quote`, {signal: controller.signal});
         delay = Math.max(defaultRefreshSeconds, quote.refresh_after_seconds ?? defaultRefreshSeconds);

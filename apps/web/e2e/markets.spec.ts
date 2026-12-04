@@ -69,11 +69,13 @@ test('market navigation opens the watchlist and filters its assets', async ({pag
   await expect(assets.getByRole('listitem')).toHaveCount(1);
   await expect(assets.getByRole('link', {name: /STOCK.US/})).toBeVisible();
   const row = assets.getByRole('listitem');
+  await expect(row.getByRole('link').getByText(/12,50/)).toBeVisible();
   await row.getByRole('button', {name: 'Cotação'}).click();
   await expect(row.getByRole('button', {name: 'Cotação'})).toHaveAttribute('aria-expanded', 'true');
-  await expect(row.getByText(/12,50/)).toBeVisible();
+  await expect(row.getByRole('region', {name: 'Última cotação'}).getByText(/12,50/)).toBeVisible();
   await row.getByRole('button', {name: 'Cotação'}).click();
-  await expect(row.getByText(/12,50/)).toHaveCount(0);
+  await expect(row.getByRole('region', {name: 'Última cotação'})).toHaveCount(0);
+  await expect(row.getByRole('link').getByText(/12,50/)).toBeVisible();
 });
 
 test('watchlist stores a price threshold and distinguishes delayed quotes from a reached threshold', async ({page}) => {

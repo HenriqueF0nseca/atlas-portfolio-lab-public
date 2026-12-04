@@ -43,7 +43,7 @@ Os testes de integração assumem base limpa de demonstração, sem chave e sem 
 - Carteira, Mercados, Pesquisa, Ativo, Transações, Movimentos de caixa, Watchlist, Análise, Desempenho, Dividendos e Definições, com navegação responsiva e estados de erro.
 - Movimentos de caixa inclui depósitos, levantamentos e transferências manuais, além de compras, vendas, comissões e dividendos recebidos. As transferências na mesma moeda têm um único registo e efeito líquido zero em Aggregated.
 - A ficha de cada ativo mostra histórico diário de até dez anos, conforme a cobertura, e diferencia barras intradiárias e cotações recolhidas. Em Dividendos, a associação usa data de pagamento e moeda quando há um único evento elegível. Pagamentos ambíguos ficam visíveis separadamente.
-- As posições abertas consultam a cotação de cada ativo na moeda do listing. Com a página visível, a consulta repete-se a cada minuto em sessão e a cada cinco minutos fora de sessão, segundo o intervalo indicado pela API. A hora da observação, a fonte e eventuais falhas ficam visíveis junto da avaliação de fecho.
+- As posições abertas e a Watchlist consultam a cotação de cada ativo na moeda do listing. Com a página visível, a consulta repete-se a cada minuto em sessão e a cada cinco minutos fora de sessão, segundo o intervalo indicado pela API. A hora da observação, a fonte e eventuais falhas ficam visíveis em cada linha.
 - Em Atribuição, os ETFs usam os pesos publicados pelo fornecedor. A interface indica a data do perfil e mantém a parte restante sem classificação.
 
 ## Limitações e estado honesto

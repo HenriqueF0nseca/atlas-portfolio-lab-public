@@ -3,6 +3,7 @@
 import {useEffect, useState} from 'react';
 import {api} from './api';
 import {chartAmount, chartDate} from './chartPresentation';
+import type {QuoteObservation} from './useInstrumentQuotes';
 
 export type Quote = {
   data: {price: string; as_of: string}[];
@@ -22,6 +23,19 @@ export const quoteSessionLabels: Record<string, string> = {
   holiday: 'Feriado da bolsa',
   weekend: 'Fim de semana',
 };
+
+export function QuoteSummary({observation, className}: {observation?: QuoteObservation; className?: string}) {
+  const quote = observation?.quote;
+  const last = quote?.data[0];
+  if (!quote || !last) return <small className={className}>
+    {observation?.failed ? 'Cotação indisponível' : 'A obter cotação…'}
+  </small>;
+  return <small className={className}>
+    Última cotação · {chartAmount(last.price, quote.currency)} por unidade<br/>
+    <time dateTime={last.as_of}>{chartDate(Date.parse(last.as_of), true, true)}</time> · {quote.source}
+    {(observation.failed || quote.stale) && ' · Sem atualização'}
+  </small>;
+}
 
 export default function LiveQuote({id, compact = false}: {id: string; compact?: boolean}) {
   const [state, setState] = useState<{id: string; quote?: Quote; error?: string}>();
