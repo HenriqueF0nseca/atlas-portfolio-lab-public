@@ -11,6 +11,7 @@ from .db import DividendLink, DividendPayment, Instrument
 from .dependencies import db_session, instrument, interval, lock_transaction_account, portfolio
 from .dividend_metrics import personal_dividend_metrics
 from .dividend_notices import ISSUER_DIVIDEND_NOTICES, projection_notice
+from .dividend_revisions import recent_dividend_revisions
 from .dividend_payment_routes import (
     active_dividend_payments,
     dividend_match_state,
@@ -86,13 +87,15 @@ async def portfolio_dividends(pid: str, start: date, end: date = Query(default_f
             'unavailable': unavailable, 'stale': stale}
 
 
-async def listing_dividends(db, timeline, symbol, start, end, *, commit=True):
+async def listing_dividends(db, timeline, symbol, start, end, *, commit=True, revisions=None):
     all_rows = []
     stale = False
     for listing, first, through in timeline.segments(symbol, start, end):
         result = await cached(db, f'div-v2:{listing}:{first}:{through}',
                               lambda: provider.dividends(listing, first.isoformat(), through.isoformat()), 86400, commit=commit)
         stale |= result['stale']
+        if revisions is not None:
+            revisions.extend(result.get('revisions', []))
         all_rows.extend({**row, 'distribution_type': distribution_type(row.get('period'))} for row in result['data'])
     return all_rows, stale
 
@@ -345,8 +348,9 @@ async def instrument_dividends(pid: str, symbol: str, start: date | None = None,
     issues, events, projection, changes = [], [], [], []
     stale = False
     observations = None
+    revisions = []
     try:
-        distributions, stale = await listing_dividends(db, timeline, root, fetch_start, end)
+        distributions, stale = await listing_dividends(db, timeline, root, fetch_start, end, revisions=revisions)
         observations = distribution_observations(distributions, observations_start, end)
         splits = await split_schedule(db, ledger, end)
         historical = [row for row in distributions if row['date'] >= start.isoformat()
@@ -376,4 +380,4 @@ async def instrument_dividends(pid: str, symbol: str, start: date | None = None,
     return {'data': sorted(events, key=lambda event: event['date'], reverse=True), 'unmatched_payments': unmatched,
             'projection': projection, 'from': start, 'through': end, 'projection_start': projection_start,
             'issues': issues, 'source': 'EODHD', 'stale': stale, 'observations': observations, 'changes': changes,
-            'issuer_notices': [notice] if notice else []}
+            'issuer_notices': [notice] if notice else [], 'revisions': recent_dividend_revisions(revisions)}

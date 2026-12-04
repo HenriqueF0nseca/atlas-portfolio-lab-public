@@ -12,6 +12,9 @@ test('asset dividends distinguish declared and recorded amounts in the selected 
       gross_estimate: '2', received_amount: '1.7', withheld_tax: '0.3'}],
     unmatched_payments: [{id: 'p', payment_date: '2026-04-01', currency: 'EUR', received_amount: '0.8', withheld_tax: null}],
     projection: [{currency: 'USD', quantity: '2', annual_estimate: '4'}],
+    revisions: [{date: '2026-02-01', instrument: 'TEST.US', source: 'TEST', currency: 'USD',
+      field: 'amount_per_share', previous: '1.25', current: '1',
+      previous_observed_at: '2026-04-08T00:00:00Z', observed_at: '2026-04-10T00:00:00Z'}],
   }}));
   await page.goto('/instruments/TEST.US?account=demo&view=dividends');
   const history = page.getByRole('region', {name: 'Histórico de dividendos'});
@@ -23,6 +26,9 @@ test('asset dividends distinguish declared and recorded amounts in the selected 
   await expect(history.getByRole('cell', {name: /0,30/})).toBeVisible();
   await expect(page.getByRole('heading', {name: 'Pagamentos sem evento correspondente'})).toBeVisible();
   await expect(page.getByRole('heading', {name: 'Estimativa anual'})).toBeVisible();
+  await page.getByText('Revisões do fornecedor', {exact: true}).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/Valor por ação de .*1,25.* para .*1,00.*TEST, observado/)).toBeVisible();
   await page.setViewportSize({width: 640, height: 900});
   await page.addStyleTag({content: 'html { zoom: 2; }'});
   await history.focus();

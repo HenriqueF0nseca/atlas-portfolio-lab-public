@@ -18,6 +18,12 @@ type Observations = {
   frequency: {currency: string; events: number; first: string; last: string; min_gap: number | null; max_gap: number | null}[];
 };
 
+type ProviderRevision = {
+  instrument: string; source: string; date: string; currency: string;
+  field: 'payment_date' | 'amount_per_share';
+  previous: string; current: string; observed_at: string; previous_observed_at: string;
+};
+
 type Report = {
   data: {date: string; payment_date: string | null; record_date?: string | null; event_key?: string;
     payment_records?: {id: string; payment_date: string; portfolio_id: string}[];
@@ -32,6 +38,7 @@ type Report = {
   observations?: Observations | null;
   changes?: DividendEstimateChange[];
   issuer_notices?: DividendIssuerNotice[];
+  revisions?: ProviderRevision[];
   source: string; issues: string[]; stale: boolean; from: string; through: string; projection_start: string;
 };
 
@@ -104,6 +111,20 @@ export default function InstrumentDividends({id, account}: {id: string; account:
         <Chart rows={chartRows} field="amount" currency={chartUnit}/>
       </details>}
       {data.observations && <DistributionObservations observations={data.observations}/>}
+      {!!data.revisions?.length && <details>
+        <summary>Revisões do fornecedor</summary>
+        <p className="muted">Alterações observadas entre respostas da fonte para a mesma data ex-dividendo e moeda.</p>
+        <ul>{data.revisions.map(revision => {
+          const amount = revision.field === 'amount_per_share';
+          const previous = amount ? money(revision.previous, revision.currency) : dividendDate(revision.previous);
+          const current = amount ? money(revision.current, revision.currency) : dividendDate(revision.current);
+          return <li key={JSON.stringify(revision)}>
+            {revision.instrument} · Ex-dividendo {dividendDate(revision.date)} ·{' '}
+            {amount ? 'Valor por ação' : 'Data de pagamento'} de {previous} para {current} ·{' '}
+            {revision.source}, observado em {dividendDate(revision.observed_at.slice(0, 10))}
+          </li>;
+        })}</ul>
+      </details>}
       <h3>Histórico e pagamentos associados</h3>
       {data.data.length ? <div className="market-table" tabIndex={0} role="region" aria-label="Histórico de dividendos"><table>
         <thead><tr><th scope="col">Ex-dividendo</th><th scope="col">Data de registo</th><th scope="col">Pagamento declarado</th>

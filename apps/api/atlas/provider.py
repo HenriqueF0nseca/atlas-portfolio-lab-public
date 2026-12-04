@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 import httpx
 from sqlalchemy.dialects.postgresql import insert
 from .db import Cache, MarketProviderAttempt
+from .dividend_revisions import dividend_snapshot_revisions
 from .fundamentals import earnings_events, fiscal_report
 from .etf_research import fund_terms
 from .market_capabilities import attempt_scope, record_attempt
@@ -427,6 +428,9 @@ async def cached(db, key, fetch, ttl=3600, *, source='EODHD', commit=True):
     market_checks[source, category] = {'status': outcome,
                                       'checked_at': now.isoformat(), 'using_cache': False}
     payload={'data':data,'source':source}
+    if commit and key.startswith('div-v2:'):
+        listing = key.split(':', 2)[1]
+        payload['revisions'] = dividend_snapshot_revisions(db, listing, source, data, now)
     envelope = {**payload, 'cache_age_seconds': 0, 'cache_ttl_seconds': ttl, 'cached': False,
                 'stale': False, 'fetched_at': now.isoformat()}
     if not commit:
