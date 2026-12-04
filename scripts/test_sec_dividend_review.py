@@ -1,0 +1,36 @@
+from datetime import date
+import unittest
+
+from scripts.sec_dividend_review import candidate_actions, scan_issuer
+
+
+class DividendReviewTests(unittest.TestCase):
+    def test_phrase_detection_ignores_scripts_and_rejects_generic_risk_language(self):
+        html = """<script>we suspended our dividend</script>
+            <p>The board may suspend its quarterly dividend.</p>
+            <p>The board declared a regular quarterly dividend.</p>"""
+        self.assertEqual(candidate_actions(html), [])
+        self.assertEqual(candidate_actions('<p>The board has elected to suspend its quarterly common stock dividend.</p>'),
+                         ['suspension'])
+        self.assertEqual(candidate_actions('<p>The company has cancelled the previously declared cash dividend.</p>'),
+                         ['cancellation'])
+        self.assertEqual(candidate_actions('<p>The board has resumed its quarterly dividend.</p>'), ['resumption'])
+
+    def test_scan_checks_recent_filings_and_links_only_to_sec(self):
+        submissions = {'filings': {'recent': {
+            'filingDate': ['2026-11-25', '2026-11-22', '2026-11-01', '2026-01-02'],
+            'form': ['8-K', '8-K', '4', '8-K'],
+            'accessionNumber': ['0000000123-26-000001', '0000000123-26-000002',
+                                '0000000123-26-000003', '0000000123-26-000004'],
+            'primaryDocument': ['current.htm', '../../other.htm', 'insider.xml', 'old.htm'],
+        }}}
+        calls = []
+
+        def fetch_document(url):
+            calls.append(url)
+            return '<p>We have revised our quarterly dividend to reflect the new frequency.</p>'
+
+        results = scan_issuer('123', submissions, date(2026, 11, 1), date(2026, 12, 1), fetch_document)
+        self.assertEqual(calls, ['https://www.sec.gov/Archives/edgar/data/123/000000012326000001/current.htm'])
+        self.assertEqual(results, [{'filing_date': '2026-11-25', 'accession': '0000000123-26-000001',
+                                    'form': '8-K', 'signals': ['revision'], 'url': calls[0]}])
