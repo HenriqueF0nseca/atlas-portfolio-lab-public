@@ -28,9 +28,11 @@ test('transaction history filters the selected account by side and date', async 
   const history = page.locator('#transacoes');
   await expect(page.getByRole('combobox', {name: 'Conta', exact: true})).toHaveValue('test-account');
   await expect(history.locator('time[datetime="2026-01-02"]')).toBeVisible();
-  await expect(history.getByRole('heading', {name: /janeiro de 2026/i})).toBeVisible();
+  await expect(history.getByRole('heading', {level: 2, name: /janeiro de 2026/i})).toBeVisible();
   const day = history.locator('.trade-day').filter({has: page.locator('time[datetime="2026-01-02"]')});
   await expect(day.getByText('Total bruto', {exact: true})).toHaveCount(2);
+  await expect(day.locator('.trade-line').first().getByText(/10,125.*por un\./)).toBeVisible();
+  await expect(day.getByRole('heading', {level: 3, name: /2 de janeiro de 2026/i})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await history.getByLabel('Tipo de transação').selectOption('SELL');
   await expect(history.locator('time[datetime="2026-01-02"]')).toHaveCount(0);

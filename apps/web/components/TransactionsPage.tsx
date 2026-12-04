@@ -160,7 +160,7 @@ export default function TransactionsPage({account: initialAccount = 'aggregated'
   const errorText = (name: string) => fieldErrors[name] &&
     <span className="transaction-field-error" id={'trade-error-' + name}>{fieldErrors[name]}</span>;
 
-  return <>
+  return <div className="transactions-page">
     <PageHeading title="Transações" back={portfolioLink('/portfolio', account, currency)}>
       <div className="market-actions">
         <Link className="button" href={portfolioLink('/dividends', account, currency)}>Dividendos da conta</Link>
@@ -257,5 +257,5 @@ export default function TransactionsPage({account: initialAccount = 'aggregated'
     </dialog>
     <PortfolioImport accounts={accounts} onImported={id => {if (id === account || account === 'aggregated') setRefresh(value => value + 1);}}/>
     <ImportHistory account={account} accounts={accounts} refresh={refresh} onReversed={() => setRefresh(value => value + 1)}/>
-  </>;
+  </div>;
 }

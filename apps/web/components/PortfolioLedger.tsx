@@ -26,6 +26,10 @@ function isTrade(row: Activity): row is Trade {
   return !('kind' in row);
 }
 
+function ActivityMark({symbol}: {symbol?: string | null}) {
+  return <span className="trade-mark" aria-hidden="true">{symbol ? symbol.split('.')[0].slice(0, 3) : '±'}</span>;
+}
+
 function CashOrDividend({row, names, account, currency, formatMoney}: {
   row: Cash | Dividend; names: Record<string, string | undefined>; account: string; currency?: string;
   formatMoney: (amount: string | number, unit: string) => string;
@@ -39,6 +43,7 @@ function CashOrDividend({row, names, account, currency, formatMoney}: {
   const counter = isCash && row.counter_currency && row.counter_amount ? formatMoney(row.counter_amount, row.counter_currency) : undefined;
   return <li>
     <div className="trade-line trade-activity">
+      <ActivityMark symbol={symbol}/>
       <div className="trade-asset">
         {symbol ? <Link href={portfolioLink('/instruments/' + encodeURIComponent(symbol), account, currency)}>
           {names[symbol] ?? symbol}</Link> : <Link href={destination}>{title}</Link>}
@@ -130,7 +135,8 @@ export default function PortfolioLedger({hidden, refresh, account = 'aggregated'
     groups.set(month, days);
   }
   const monthLabel = new Intl.DateTimeFormat('pt-PT', {month: 'long', year: 'numeric', timeZone: 'UTC'});
-  const dayLabel = new Intl.DateTimeFormat('pt-PT', {weekday: 'short', day: 'numeric', timeZone: 'UTC'});
+  const dayLabel = new Intl.DateTimeFormat('pt-PT', {weekday: 'short', timeZone: 'UTC'});
+  const fullDate = new Intl.DateTimeFormat('pt-PT', {dateStyle: 'long', timeZone: 'UTC'});
   function formatMoney(amount: string | number, currency: string) {
     return hidden ? '••••' : chartAmount(amount, currency, {maximumFractionDigits: 8});
   }
@@ -172,10 +178,15 @@ export default function PortfolioLedger({hidden, refresh, account = 'aggregated'
         {[...groups].map(([month, days]) => <section key={month}>
           <h2>{monthLabel.format(new Date(month + '-01T00:00:00Z'))}</h2>
           {[...days].map(([date, items]) => <div className="trade-day" key={date}>
-            <h3><time dateTime={date} aria-label={chartDate(Date.parse(date), false, true)}>{dayLabel.format(Date.parse(date))}</time></h3>
+            <h3><time dateTime={date}>
+              <span className="sr-only">{fullDate.format(Date.parse(date))}</span>
+              <span className="trade-day-number" aria-hidden="true">{date.slice(8)}</span>
+              <span aria-hidden="true">{dayLabel.format(Date.parse(date))}</span>
+            </time></h3>
             <ul>{items.map(row => !isTrade(row) ? <CashOrDividend key={row.kind + ':' + row.id}
               row={row} names={names} account={account} currency={currency} formatMoney={formatMoney}/> : <li key={'trade:' + row.id}>
               <div className="trade-line">
+                <ActivityMark symbol={row.instrument_id}/>
                 <div className="trade-asset">
                   <Link href={'/instruments/' + encodeURIComponent(row.instrument_id) + '?' + new URLSearchParams({account, ...(currency ? {currency} : {})})}>
                     {names[row.instrument_id] ?? row.instrument_id}
@@ -184,14 +195,14 @@ export default function PortfolioLedger({hidden, refresh, account = 'aggregated'
                     <small className="trade-ticker">{row.instrument_id}</small>}
                   <p><span className={'trade-side trade-' + row.side.toLowerCase()}>{row.side === 'BUY' ? 'Compra' : 'Venda'}</span>
                     {' · '}{hidden ? '••••' : formatQuantity(row.quantity)}{' un.'}
+                    {' · '}<span>{formatMoney(row.price, row.currency)} por un.</span>
                     {row.is_demo && <> · <span>Fictícia</span></>}</p>
                 </div>
                 <div className="trade-gross"><span className="sr-only">Total bruto</span><strong>{formatMoney(tradeGross(row.quantity, row.price), row.currency)}</strong></div>
               </div>
               <details className="trade-extra">
                 <summary aria-label={'Detalhes de ' + row.instrument_id + ' em ' + chartDate(Date.parse(row.date))}><span aria-hidden="true">⌄</span></summary>
-                <dl><div><dt>Preço unitário</dt><dd>{formatMoney(row.price, row.currency)}</dd></div>
-                  <div><dt>Comissões</dt><dd>{formatMoney(row.fees, row.fee_currency ?? row.currency)}</dd></div>
+                <dl><div><dt>Comissões</dt><dd>{formatMoney(row.fees, row.fee_currency ?? row.currency)}</dd></div>
                   {row.fee_fx_date && <div><dt>Câmbio da comissão</dt><dd>EUR/USD · {row.fee_fx_date}</dd></div>}
                   <div><dt>Ordem confirmada</dt><dd>{row.day_order ?? '—'}</dd></div>
                   {!row.executed_at && <div><dt>Hora de execução</dt><dd>Sem hora</dd></div>}
