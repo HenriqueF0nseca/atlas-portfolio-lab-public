@@ -6,7 +6,7 @@ import {api, ApiError} from './api';
 import type {AccountOption} from './AccountSelect';
 import {defaultTradeMapping, parseTradeCsv, requiredTradeFields, tradeCsvFields, tradeCsvSignature, tradesFromCsv,
   type CsvDecimal, type CsvSeparator, type ParsedTradeCsv, type TradeCsvField, type TradeCsvMapping} from './tradeCsv';
-import {readXtbFile, resolveXtbListings, xtbPayments, xtbTransactions} from './xtbImport';
+import {readXtbFile, resolveXtbListings, xtbPayments, xtbTransactions, type XtbExclusion} from './xtbImport';
 
 type ImportResult = {id: string; name: string; transactions: number; payments: number};
 type ImportIssue = {category: string; line: number | null; instrument?: string; field?: string; message: string};
@@ -14,6 +14,9 @@ type ImportPreview = {ready: {transactions: number; payments: number}; errors: I
   preview_token?: string};
 type CsvImportFormat = {column_count: number; decimal: CsvDecimal; mapping: TradeCsvMapping};
 const separatorLabels: Record<CsvSeparator, string> = {',': 'Vírgula', ';': 'Ponto e vírgula', '\t': 'Tabulação'};
+const xtbExclusionLabels: Record<XtbExclusion, string> = {depositsAndWithdrawals: 'Depósitos e levantamentos',
+  transfers: 'Transferências', interest: 'Juros sobre saldo e respetivas retenções', unsupportedProduct: 'Produtos sem suporte',
+  other: 'Outros tipos de movimento'};
 const csvLabels: Record<TradeCsvField, string> = {instrument_id: 'Código do ativo', date: 'Data', side: 'Operação',
   quantity: 'Quantidade', price: 'Preço unitário', currency: 'Moeda', fees: 'Comissões',
   fee_currency: 'Moeda da comissão', executed_at: 'Hora de execução', day_order: 'Ordem no dia',
@@ -308,6 +311,11 @@ export default function PortfolioImport({accounts = [], onImported}: {
             ? '/movements?account=' + encodeURIComponent(destination) + '#importar-extrato' : '/movements'}>Importar extrato de caixa</Link>.</p>
           {xtb && <p role="status">Compras e vendas lidas · {xtb.trades.length}. Outras linhas ignoradas · {xtb.ignored}.</p>}
           {xtb && <p role="status">Dividendos lidos · {xtb.payments.length}. Transações com comissão · {xtb.trades.filter(row => row.fees.length).length}.</p>}
+          {xtb && xtb.ignored > 0 && <details className="xtb-exclusions">
+            <summary>Ver linhas excluídas</summary>
+            <dl>{(Object.keys(xtbExclusionLabels) as XtbExclusion[]).map(reason => xtb.ignoredByReason[reason] &&
+              <div key={reason}><dt>{xtbExclusionLabels[reason]}</dt><dd>{xtb.ignoredByReason[reason]}</dd></div>)}</dl>
+          </details>}
           {xtb && xtb.payments.length > 0 && xtb.trades.length > 0 && <label className="import-inline-choice">
             <input type="checkbox" checked={dividendsOnly} disabled={busy} onChange={event => {
               setDividendsOnly(event.target.checked); setMissingListings([]);

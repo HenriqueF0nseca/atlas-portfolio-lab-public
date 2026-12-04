@@ -346,6 +346,8 @@ function demoXtbWorkbook(rows = [
     ['Dividend', 'AMD.US', '2026-01-03 09:00:00', 'div-test', '', '2', 'Stock'],
     ['Withholding tax', 'AMD.US', '2026-01-03 09:00:00', 'tax-test', '', '-0.3', 'Stock'],
     ['Stock purchase', 'AMD.US', '2026-01-02 10:00:00', 'buy-test', 'OPEN BUY AMD.US 0.25/1 @ 223.47', '-50', 'Stock', '-1'],
+    ['Deposit', '', '2026-01-01 10:00:00', 'deposit-test', '', '100', ''],
+    ['Free funds interest', '', '2026-01-02 10:00:00', 'interest-test', '', '1', ''],
   ]) {
   const sheet = rows.map((row, index) => {
     const number = index + 1;
@@ -410,7 +412,10 @@ test('XTB Excel upload reviews trades, fees and dividends before saving', async 
   await file.setInputFiles({
     name: 'relatorio.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: demoXtbWorkbook(),
   });
-  await expect(page.getByText(/Compras e vendas lidas · 2.*Outras linhas ignoradas · 0/)).toBeVisible();
+  await expect(page.getByText(/Compras e vendas lidas · 2.*Outras linhas ignoradas · 2/)).toBeVisible();
+  await page.getByText('Ver linhas excluídas', {exact: true}).press('Enter');
+  await expect(page.getByText('Depósitos e levantamentos', {exact: true})).toBeVisible();
+  await expect(page.getByText('Juros sobre saldo e respetivas retenções', {exact: true})).toBeVisible();
   await page.getByRole('button', {name: 'Validar lote'}).click();
   const review = page.getByRole('region', {name: 'Pré-visualização da importação'});
   await review.getByText('Ver operações do relatório', {exact: true}).click();

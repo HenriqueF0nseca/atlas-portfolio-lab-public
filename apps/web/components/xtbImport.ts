@@ -7,7 +7,9 @@ type Trade = Entry & {side: 'BUY' | 'SELL'; quantity: string; price: string; fee
 type Payment = Entry & Cash & {taxes: Cash[]};
 type Charge = Entry & Cash & {relatedReference?: string; tradeSpecific: boolean; saleFee?: boolean};
 type Reversal = Entry & Cash & {originalDate: string; kind: 'dividend' | 'tax'};
-type Report = {trades: Trade[]; payments: Payment[]; ignored: number; warnings: string[]; accountCurrency?: string};
+export type XtbExclusion = 'depositsAndWithdrawals' | 'transfers' | 'interest' | 'unsupportedProduct' | 'other';
+type Report = {trades: Trade[]; payments: Payment[]; ignored: number; ignoredByReason: Partial<Record<XtbExclusion, number>>;
+  warnings: string[]; accountCurrency?: string};
 type CashReport = {moves: (Cash & {reference: string; date: string; kind: 'DEPOSIT' | 'WITHDRAWAL'; line: number})[];
   ignored: number; accountCurrency?: string};
 type Lookup = (path: string) => Promise<{data: Listing[] | Record<string, Listing>}>;
@@ -25,6 +27,9 @@ const tradeCommissionTypes = new Set(['stock commission', 'stock purchase commis
   'trade commission', 'comissao de negociacao', 'comissao de compra', 'comissao de venda']);
 const depositTypes = new Set(['deposit', 'deposito', 'deposit of funds', 'deposito de fundos']);
 const withdrawalTypes = new Set(['withdrawal', 'levantamento', 'withdrawal of funds', 'levantamento de fundos']);
+const transferTypes = new Set(['transfer', 'transfer of funds', 'transferencia', 'transferencia de fundos']);
+const interestTypes = new Set(['free funds interest', 'free funds interest tax', 'juros sobre fundos livres',
+  'imposto sobre juros de fundos livres']);
 const completedStatuses = new Set(['completed', 'executed', 'processed', 'booked', 'settled', 'success', 'successful',
   'concluido', 'concluida', 'executado', 'executada', 'processado', 'processada', 'liquidado', 'liquidada']);
 const headers = {
@@ -191,6 +196,13 @@ function reconcileReversals(payments: Payment[], taxes: Charge[], reversals: Rev
   }
 }
 
+function exclusionReason(type: string, unsupportedProduct: boolean): XtbExclusion {
+  if (unsupportedProduct) return 'unsupportedProduct';
+  if (depositTypes.has(type) || withdrawalTypes.has(type)) return 'depositsAndWithdrawals';
+  if (transferTypes.has(type)) return 'transfers';
+  return interestTypes.has(type) ? 'interest' : 'other';
+}
+
 export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
   const {rows, header, columns, accountCurrency} = cashSheet(sheets, ['type', 'symbol', 'time', 'reference', 'comment']);
   const trades: Trade[] = [];
@@ -201,6 +213,7 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
   const warnings: string[] = [];
   const references = new Set<string>();
   const sidesAtTime = new Map<string, Trade['side']>();
+  const ignoredByReason: Report['ignoredByReason'] = {};
   let ignored = 0;
   rows.slice(header + 1).forEach((row, index) => {
     const type = normalized(row[columns.type]);
@@ -210,7 +223,10 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
     const tax = taxTypes.has(type);
     const tradeSpecific = tradeCommissionTypes.has(type);
     const commission = tradeSpecific || type === 'commission' || type === 'comissao' || type === 'sec fee';
-    if ((!side && !dividend && !tax && !commission) || unsupported.test(normalized(row[columns.product]))) {
+    const unsupportedProduct = unsupported.test(normalized(row[columns.product]));
+    if ((!side && !dividend && !tax && !commission) || unsupportedProduct) {
+      const reason = exclusionReason(type, unsupportedProduct);
+      ignoredByReason[reason] = (ignoredByReason[reason] ?? 0) + 1;
       ignored++;
       return;
     }
@@ -296,7 +312,7 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
   }
   trades.sort((left, right) => left.time.localeCompare(right.time) || left.line - right.line);
   payments.sort((left, right) => left.time.localeCompare(right.time) || left.line - right.line);
-  return {trades, payments, ignored, warnings, accountCurrency};
+  return {trades, payments, ignored, ignoredByReason, warnings, accountCurrency};
 }
 
 export async function resolveXtbListings(symbols: string[], overrides: Record<string, string>, get: Lookup) {

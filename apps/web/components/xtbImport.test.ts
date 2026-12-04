@@ -153,6 +153,19 @@ describe('XTB cash operations workbook', () => {
     ]}]);
     expect(report.trades).toMatchObject([{symbol: 'AMD.US', quantity: '0.25', price: '223.4700', date: '2026-01-02'}]);
     expect(report.ignored).toBe(1);
+    expect(report.ignoredByReason).toEqual({unsupportedProduct: 1});
+  });
+
+  it('explains why non-dividend cash movements are excluded from the transaction import', () => {
+    const report = parseXtbWorkbook([{sheet: 'Cash Operations', data: [
+      ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount'],
+      ['Deposit', '', '', '', '', '100'], ['Levantamento', '', '', '', '', '-20'],
+      ['Transfer', '', '', '', '', '15'], ['Free funds interest', '', '', '', '', '1'],
+      ['Free funds interest tax', '', '', '', '', '-0.25'], ['Another movement', '', '', '', '', '2'],
+      ['Dividend', 'EXAMPLE.US', '2026-01-03', 'div-1', '', '2'], ['Total', '', '', '', '', '100'],
+    ]}]);
+    expect(report.ignored).toBe(6);
+    expect(report.ignoredByReason).toEqual({depositsAndWithdrawals: 2, transfers: 1, interest: 2, other: 1});
   });
 
   it('rejects missing statements, malformed trades, and repeated execution IDs', () => {

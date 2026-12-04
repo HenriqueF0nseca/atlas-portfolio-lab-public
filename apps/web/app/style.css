@@ -521,6 +521,11 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .cash-import input[type="file"],.cash-import button,.transaction-import input[type="file"],.import-inline-choice {min-height:44px}
 .cash-import #importar-extrato > summary {min-height:44px;align-content:center}
 .import-cash-link {text-decoration:underline;text-underline-offset:3px}
+.xtb-exclusions {grid-column:1/-1;border-block:1px solid var(--border)}
+.xtb-exclusions summary {min-height:44px;margin:0;align-content:center}
+.xtb-exclusions dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px 18px;margin:0 0 12px;color:var(--text-muted);font-size:13px}
+.xtb-exclusions dl div {display:flex;justify-content:space-between;gap:8px}
+.xtb-exclusions dd {margin:0;color:var(--text-strong);font-variant-numeric:tabular-nums}
 .import-inline-choice {display:flex;align-items:center}
 .import-inline-choice input {width:20px;height:20px;margin:0}
 .import-history code {overflow-wrap:anywhere}
