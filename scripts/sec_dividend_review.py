@@ -71,6 +71,19 @@ def scan_issuer(cik, submissions, start, end, fetch_document):
     return results
 
 
+def scan_issuers(ciks, start, end, fetch):
+    reports = []
+    for cik in dict.fromkeys(cik.zfill(10) for cik in ciks):
+        try:
+            submissions = json.loads(fetch(f'{SUBMISSIONS}/CIK{cik}.json'))
+            candidates = scan_issuer(cik, submissions, start, end, fetch)
+        except (OSError, KeyError, TypeError, ValueError):
+            reports.append({'cik': cik, 'status': 'unavailable', 'candidates': []})
+        else:
+            reports.append({'cik': cik, 'status': 'checked', 'candidates': candidates})
+    return reports
+
+
 class NoRedirects(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -78,14 +91,16 @@ class NoRedirects(HTTPRedirectHandler):
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description='Lista documentos SEC que precisam de revisão de dividendos.')
-    cli.add_argument('cik', help='Identificador público do emitente na SEC')
+    cli.add_argument('ciks', nargs='+', metavar='CIK', help='Identificadores públicos dos emitentes na SEC')
     cli.add_argument('--days', type=int, default=30, metavar='DIAS')
     args = cli.parse_args(argv)
     contact = os.getenv('ATLAS_SEC_USER_AGENT', '').strip()
     if not re.search(r'\S+@\S+\.\S+', contact) or '\r' in contact or '\n' in contact:
         cli.error('Define ATLAS_SEC_USER_AGENT com o nome do responsável e um email de contacto válido.')
-    if not re.fullmatch(r'[0-9]{1,10}', args.cik) or int(args.cik) == 0 or not 1 <= args.days <= 90:
-        cli.error('Indica um CIK válido e um intervalo de 1 a 90 dias.')
+    if len(args.ciks) > 12 or any(not re.fullmatch(r'[0-9]{1,10}', cik) or int(cik) == 0 for cik in args.ciks):
+        cli.error('Indica entre 1 e 12 CIK válidos.')
+    if not 1 <= args.days <= 90:
+        cli.error('Indica um intervalo de 1 a 90 dias.')
 
     opener = build_opener(NoRedirects())
     limit = 8_000_000
@@ -99,13 +114,15 @@ def main(argv=None):
         return content.decode('utf-8-sig', errors='replace')
 
     end = datetime.now(timezone.utc).date()
-    try:
-        submissions = json.loads(fetch(f'{SUBMISSIONS}/CIK{args.cik.zfill(10)}.json'))
-        candidates = scan_issuer(args.cik, submissions, end - timedelta(days=args.days - 1), end, fetch)
-    except (OSError, KeyError, TypeError, ValueError):
+    reports = scan_issuers(args.ciks, end - timedelta(days=args.days - 1), end, fetch)
+    if len(args.ciks) == 1 and reports[0]['status'] == 'checked':
+        summary = {'cik': args.ciks[0], 'requires_review': True, 'candidates': reports[0]['candidates']}
+    else:
+        summary = {'requires_review': True, 'issuers': reports}
+    print(json.dumps(summary, indent=2))
+    if any(row['status'] != 'checked' for row in reports):
         print('A consulta SEC falhou. A triagem não está completa.', file=sys.stderr)
         return 1
-    print(json.dumps({'cik': args.cik, 'requires_review': True, 'candidates': candidates}, indent=2))
     return 0
 
 

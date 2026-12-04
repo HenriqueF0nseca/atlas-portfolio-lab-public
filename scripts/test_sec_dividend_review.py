@@ -1,7 +1,7 @@
 from datetime import date
 import unittest
 
-from scripts.sec_dividend_review import candidate_actions, scan_issuer
+from scripts.sec_dividend_review import candidate_actions, scan_issuer, scan_issuers
 
 
 class DividendReviewTests(unittest.TestCase):
@@ -34,3 +34,20 @@ class DividendReviewTests(unittest.TestCase):
         self.assertEqual(calls, ['https://www.sec.gov/Archives/edgar/data/123/000000012326000001/current.htm'])
         self.assertEqual(results, [{'filing_date': '2026-11-25', 'accession': '0000000123-26-000001',
                                     'form': '8-K', 'signals': ['revision'], 'url': calls[0]}])
+
+    def test_batch_deduplicates_issuers_and_preserves_partial_results(self):
+        requests = []
+
+        def fetch(url):
+            requests.append(url)
+            if url.endswith('0000000123.json'):
+                raise OSError('Temporary source failure')
+            return '{"filings":{"recent":{"filingDate":[],"form":[],"accessionNumber":[],"primaryDocument":[]}}}'
+
+        reports = scan_issuers(['123', '0000000123', '456'], date(2026, 12, 1), date(2026, 12, 4), fetch)
+        self.assertEqual(requests, ['https://data.sec.gov/submissions/CIK0000000123.json',
+                                    'https://data.sec.gov/submissions/CIK0000000456.json'])
+        self.assertEqual(reports, [
+            {'cik': '0000000123', 'status': 'unavailable', 'candidates': []},
+            {'cik': '0000000456', 'status': 'checked', 'candidates': []},
+        ])
