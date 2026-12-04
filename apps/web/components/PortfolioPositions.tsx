@@ -108,11 +108,11 @@ export default function PortfolioPositions({positions, values, valuations, accou
     </div>
     {error ? <p role="alert">{error}</p> : !positions ? <p role="status">A obter posições…</p> : <>
       <h3>Posições abertas <span>{open.length}</span></h3>
-      {!hidden && open.length > 0 && <p className="muted">Os valores e ganhos usam a avaliação de fecho. A última cotação tem a hora do fornecedor e pode ter atraso.</p>}
       {open.length ? <table className="position-table">
         <colgroup><col className="position-asset-column"/><col/><col/><col/><col/><col/></colgroup>
         <thead><tr>{columns.map(([key, label]) =>
           <th key={key} scope="col" className={'position-' + key}
+            title={key === 'value' || key === 'profit' ? 'Calculado com a avaliação de fecho' : undefined}
             aria-sort={sort.key === key ? (sort.ascending ? 'ascending' : 'descending') : undefined}>
             <button onClick={() => setSort({key, ascending: sort.key !== key || !sort.ascending})}>
               {label} {sort.key === key && (sort.ascending ? '↑' : '↓')}
