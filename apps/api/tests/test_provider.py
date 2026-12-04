@@ -2,8 +2,8 @@ import asyncio
 from datetime import datetime,timezone,timedelta
 import httpx
 import pytest
-from atlas.provider import EODHD, ProviderDataError, ProviderError, ProviderNoCoverageError, cached, fetch_once
-from atlas.db import Cache
+from atlas.provider import EODHD, ProviderAccessError, ProviderDataError, ProviderError, ProviderNoCoverageError, cached, fetch_once
+from atlas.db import Cache, MarketProviderAttempt
 
 def run(coro):return asyncio.run(coro)
 
@@ -99,6 +99,48 @@ def test_cache_stale_and_no_fabrication():
     assert result['cache_age_seconds'] >= 86400 and result['cache_ttl_seconds'] == 3600
     db.row=None
     with pytest.raises(ProviderError):run(cached(db,'key',fail))
+
+
+@pytest.mark.parametrize(('key', 'category', 'outcome', 'error'), [
+    ('intraday:1m:TEST.US', 'intraday', 'access', ProviderAccessError),
+    ('quote:TEST.US', 'quote', 'no_coverage', ProviderNoCoverageError),
+])
+def test_price_requests_pause_after_a_confirmed_provider_refusal(monkeypatch, key, category, outcome, error):
+    checked_at = datetime.now(timezone.utc)
+    attempt = MarketProviderAttempt(instrument_id='TEST.US', source='EODHD', category=category,
+                                    checked_at=checked_at, outcome=outcome, using_cache=False)
+    row = Cache(key=key, payload={'data': [{'close': '189'}], 'source': 'EODHD'},
+                fetched_at=(checked_at - timedelta(days=1)).isoformat())
+    attempts = []
+
+    class DB:
+        def get(self, model, item):
+            if model is Cache:
+                return row
+            assert model is MarketProviderAttempt
+            assert item[0] == 'TEST.US' and item[2] == category
+            return attempt if item[1] == 'EODHD' else None
+
+    async def unavailable():
+        attempts.append('request')
+        raise error('inacessível')
+
+    monkeypatch.setattr('atlas.provider.record_attempt', lambda *args, **kwargs: None)
+    result = run(cached(DB(), key, unavailable, 60))
+    assert result['data'] == row.payload['data'] and result['stale'] and result['warning_code'] == outcome
+    assert attempts == []
+
+    row = None
+    with pytest.raises(error):
+        run(cached(DB(), key, unavailable, 60))
+    assert attempts == []
+
+    with pytest.raises(error, match='inacessível'):
+        run(cached(DB(), key, unavailable, 60, source='Twelve Data'))
+    attempt.checked_at -= timedelta(minutes=16)
+    with pytest.raises(error, match='inacessível'):
+        run(cached(DB(), key, unavailable, 60))
+    assert attempts == ['request', 'request']
 
 
 def test_plan_denial_does_not_retry_and_rate_limit_pauses_following_queries(monkeypatch):

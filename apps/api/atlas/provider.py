@@ -4,10 +4,10 @@ import re
 from time import monotonic
 from typing import Protocol
 from urllib.parse import quote
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import httpx
 from sqlalchemy.dialects.postgresql import insert
-from .db import Cache
+from .db import Cache, MarketProviderAttempt
 from .fundamentals import earnings_events, fiscal_report
 from .etf_research import fund_terms
 from .market_capabilities import attempt_scope, record_attempt
@@ -31,6 +31,13 @@ class ProviderNoCoverageError(ProviderError):
 
 class ProviderDataError(ProviderError):
     pass
+
+
+PRICE_RETRY_DELAY = timedelta(minutes=15)
+PRICE_REFUSALS = {
+    'access': (ProviderAccessError, 'O fornecedor recusou o acesso a estes preços.'),
+    'no_coverage': (ProviderNoCoverageError, 'O fornecedor não tem cobertura para estes preços.'),
+}
 
 
 def cooldown_seconds(response):
@@ -393,6 +400,14 @@ async def cached(db, key, fetch, ttl=3600, *, source='EODHD', commit=True):
         market_event(source, category, 'hit', round((monotonic() - started) * 1000, 1))
         return {**record.payload, **cache_policy, 'cached':True,'stale':False,'fetched_at':record.fetched_at}
     scope = attempt_scope(key) if commit else None
+    if scope and category in ('quote', 'intraday'):
+        attempt = db.get(MarketProviderAttempt, (scope[0], source, scope[1]))
+        if attempt and attempt.outcome in PRICE_REFUSALS and now - attempt.checked_at < PRICE_RETRY_DELAY:
+            error, warning = PRICE_REFUSALS[attempt.outcome]
+            if record:
+                return {**record.payload, **cache_policy, 'cached': True, 'stale': True, 'fetched_at': record.fetched_at,
+                        'warning': warning, 'warning_code': attempt.outcome}
+            raise error(warning)
     try:
         data=await fetch_once(key, fetch)
     except ProviderError as error:
