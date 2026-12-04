@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -36,6 +36,21 @@ def test_cancelled_strc_payment_uses_the_effective_filing_and_explicit_payment_d
     assert notice['cancelled_payment_date'] == date(2026, 11, 15)
     assert notice['cancelled_declared_on'] == date(2026, 9, 30)
     assert projection_notice(preferred, date(2026, 11, 1), date(2027, 11, 1)) is None
+
+
+@pytest.mark.parametrize(('symbol', 'isin', 'day', 'reference'), [
+    ('ABR.US', 'US0389231087', date(2026, 10, 30), '0001253986-26-000062'),
+    ('TSQ.US', 'US8922311019', date(2026, 11, 4), '0001628280-26-069760'),
+])
+def test_additional_suspensions_only_apply_to_the_identified_share_class(symbol, isin, day, reference):
+    stock = SimpleNamespace(id=symbol, name='Listing', isin=isin)
+    start = date(2026, 1, 1)
+    assert projection_notice(stock, start, day - timedelta(days=1)) is None
+    notice = projection_notice(stock, start, day)
+    assert notice['action'] == 'suspended' and notice['source_reference'] == reference
+    assert notice['cancelled_payment_date'] is None
+    stock.isin = 'US0000000001'
+    assert projection_notice(stock, start, day) is None
 
 
 @pytest.mark.parametrize('provider_outage', [False, True])

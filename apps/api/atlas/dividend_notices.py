@@ -19,6 +19,10 @@ class IssuerNotice:
 
 
 ISSUER_DIVIDEND_NOTICES = {
+    'ABR.US': (
+        IssuerNotice('US0389231087', None, date(2026, 10, 30), '1253986',
+                     '0001253986-26-000062', 'abr-09302026xearningsrelea.htm', 'suspended', date(2026, 10, 30)),
+    ),
     'MNRO.US': (
         IssuerNotice('US6102361010', 'Monro Inc', date(2026, 11, 23), '876427',
                      '0001193125-26-471010', 'd125105d8k.htm', 'suspended', date(2026, 11, 23)),
@@ -27,6 +31,10 @@ ISSUER_DIVIDEND_NOTICES = {
         IssuerNotice('US5949724083', None, date(2026, 10, 29), '1050446',
                      '0001193125-26-437776', 'mstr-20261028.htm', 'schedule_changed', date(2026, 11, 1),
                      cancelled_payment_date=date(2026, 11, 15), cancelled_declared_on=date(2026, 9, 30)),
+    ),
+    'TSQ.US': (
+        IssuerNotice('US8922311019', None, date(2026, 11, 4), '1499832',
+                     '0001628280-26-069760', 'a93026pressrelease.htm', 'suspended', date(2026, 11, 4)),
     ),
 }
 
