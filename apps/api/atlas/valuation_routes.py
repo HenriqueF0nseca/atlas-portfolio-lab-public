@@ -16,7 +16,7 @@ from .ecb_fx import SOURCE as ECB_SOURCE
 from .engine import FxLookup, IncompleteData, end_of_day_twr_series, history, valuation_components
 from .etf_research import holdings_weights
 from .gains import open_purchase_lots, realized_sales
-from .intraday import portfolio_minutes
+from .intraday import SAMPLED_MAX_AGE, portfolio_minutes
 from .ledger_queries import listing_history, valuation_trades
 from .market_services import (
     DailyCurrency,
@@ -448,8 +448,12 @@ async def portfolio_intraday(pid: str, currency: Literal['USD', 'EUR'] = 'USD',
         fx = result['data']
         metadata.append({'instrument': 'EURUSD.FOREX', 'source': result['source'], 'sampled': result.get('sampled', False),
                          'stale': result['stale'], 'fetched_at': result['fetched_at']})
-    rows, skipped = portfolio_minutes(relevant, data, currency, fx, splits=splits)
+    sampled = any(item['sampled'] for item in metadata)
+    rows, skipped = portfolio_minutes(relevant, data, currency, fx, splits=splits, sampled=sampled)
     source = ' / '.join(sorted({item['source'] for item in metadata}))
+    max_age_minutes = int(SAMPLED_MAX_AGE.total_seconds() // 60)
+    alignment = (f'Usam-se as últimas observações de cada ativo e do câmbio, com até {max_age_minutes} minutos de diferença no mesmo dia UTC.'
+                 if sampled else 'Barras do mesmo minuto para todos os ativos e para o câmbio.')
     return {'data': rows, 'source': source, 'currency': currency, 'series': metadata,
-            'skipped_minutes': skipped, 'sampled': any(item['sampled'] for item in metadata),
-            'policy': 'Observações comuns aos ativos e FX. Movimentos com hora entram após a execução. Dias com operações sem hora são excluídos.'}
+            'skipped_minutes': skipped, 'sampled': sampled,
+            'policy': f'{alignment} Movimentos com hora entram após a execução. Dias com operações sem hora são excluídos.'}

@@ -48,6 +48,6 @@ export default function PortfolioIntraday({account, currency, period, hidden, re
       {rows.length > 0 && ' · ' + chartDate(Date.parse(rows.at(-1)!.date), true, true)}
       {result.series.some(item => item.stale) && ' · Cache desatualizada'}</p>
     <details><summary>Cobertura intradiária</summary><p className="muted">{result.policy}
-      {' '}{result.skipped_minutes} minutos excluídos por dados incompletos ou transações sem hora.</p></details>
+      {' '}{result.skipped_minutes} instantes excluídos por dados incompletos ou transações sem hora.</p></details>
   </>;
 }

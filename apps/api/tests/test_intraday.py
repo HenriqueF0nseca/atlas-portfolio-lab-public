@@ -38,3 +38,27 @@ def test_intraday_includes_a_timed_trade_only_after_execution():
     rows, skipped = portfolio_minutes([item], {'AMD.US': prices}, 'USD')
     assert skipped == 0
     assert rows == [{'date': '2026-01-02T14:32:00+00:00', 'value': '242'}]
+
+
+def test_sampled_portfolio_uses_recent_past_prices_and_fx_only():
+    european = trade()
+    european.id, european.instrument_id, european.currency = '2', 'OTHER.XETRA', 'EUR'
+    series = {
+        'AMD.US': [{'date': '2026-01-05T14:30:15+00:00', 'close': '120'},
+                   {'date': '2026-01-05T14:32:31+00:00', 'close': '130'}],
+        'OTHER.XETRA': [{'date': '2026-01-05T14:30:30+00:00', 'close': '50'},
+                        {'date': '2026-01-05T14:32:01+00:00', 'close': '52'}],
+    }
+    fx = [{'date': '2026-01-05T14:29:59+00:00', 'close': '1.2'},
+          {'date': '2026-01-05T14:32:10+00:00', 'close': '1.25'}]
+    assert portfolio_minutes([trade(), european], series, 'EUR', fx) == ([], 4)
+    rows, skipped = portfolio_minutes([trade(), european], series, 'EUR', fx, sampled=True)
+    assert rows == [{'date': '2026-01-05T14:30:30+00:00', 'value': '300'},
+                    {'date': '2026-01-05T14:32:31+00:00', 'value': '312'}]
+    assert skipped == 2
+
+
+def test_sampled_portfolio_never_carries_over_a_day_boundary():
+    series = {'AMD.US': [{'date': '2026-01-06T00:00:15+00:00', 'close': '120'}]}
+    fx = [{'date': '2026-01-05T23:59:59+00:00', 'close': '1.2'}]
+    assert portfolio_minutes([trade()], series, 'EUR', fx, sampled=True) == ([], 1)
