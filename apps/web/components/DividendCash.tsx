@@ -10,8 +10,8 @@ import DividendScenario from './DividendScenario';
 import DividendPaymentCorrection, {type EditablePayment} from './DividendPaymentCorrection';
 import {sumDecimalAmounts} from './cashMovementTotals';
 import {dividendDate, dividendDistributionLabel, dividendEventHref, dividendPaymentHref, dividendMoney, dividendMonthKey, dividendMonthName,
-  DividendCoverage, DividendEntries, DividendEstimateChanges, DividendFilters, DividendTotals, selectDividendCurrency,
-  type DistributionType, type DividendEstimateChange} from './DividendPresentation';
+  DividendCoverage, DividendEntries, DividendEstimateChanges, DividendFilters, DividendIssuerNotices, DividendTotals,
+  selectDividendCurrency, type DistributionType, type DividendEstimateChange, type DividendIssuerNotice} from './DividendPresentation';
 
 type Payment = EditablePayment & {instrument_id: string; origin?: 'atlas' | 'manual' | 'import'; reconciled_ex_date?: string | null};
 type Projection = {instrument: string; currency: string; quantity: string; annual_estimate: string};
@@ -176,6 +176,7 @@ export function DividendProjection({account, hidden, unit, status, onFilter}: {
       event_key?: string; quantity_as_of?: string; period?: string | null; distribution_type?: DistributionType}[];
     calendar_unavailable?: string[]; special_events?: {instrument: string; date: string}[];
     changes?: DividendEstimateChange[];
+    issuer_notices?: DividendIssuerNotice[];
     stale: boolean; period_start: string; period_end: string; forecast_from?: string; forecast_through?: string}>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -198,13 +199,14 @@ export function DividendProjection({account, hidden, unit, status, onFilter}: {
       <DividendFilters currency={unit} currencies={[...result.data.map(row => row.currency),
         ...(result.changes ?? []).map(row => row.currency),
         ...(result.scheduled ?? []).flatMap(row => row.currency ? [row.currency] : [])]} status={status} update={onFilter}/>
-      <DividendTotals title={result.unavailable.length || result.incomplete?.length || changes.length ?
+      <DividendTotals title={result.unavailable.length || result.incomplete?.length || changes.length || result.issuer_notices?.length ?
         'Estimativa anual parcial' : 'Estimativa anual'} totals={selectDividendCurrency(result.totals, unit)} hidden={hidden}/>
       <DividendCoverage stale={result.stale} issues={[
         ...(result.unavailable.length ? ['Histórico indisponível para ' + result.unavailable.join(', ') + '.'] : []),
         ...(result.incomplete?.length ? ['Histórico incompleto para ' + result.incomplete.join(', ') + '.'] : []),
       ]}/>
       <DividendEstimateChanges changes={changes}/>
+      <DividendIssuerNotices notices={result.issuer_notices ?? []}/>
       {!!result.no_distributions?.length && <p className="muted">Sem distribuições no período para {result.no_distributions.join(', ')}.</p>}
       {!!result.special_events?.length && <details><summary>Distribuições extraordinárias excluídas ({result.special_events.length})</summary>
         <ul>{result.special_events.map((event, index) => <li key={event.instrument + event.date + index}>

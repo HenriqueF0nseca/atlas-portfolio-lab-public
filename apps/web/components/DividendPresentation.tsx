@@ -7,6 +7,21 @@ export type MonthlyDividends = Record<string, Record<string, string>>;
 export type DistributionType = 'regular' | 'special' | 'unknown';
 export type DividendEstimateChange = {instrument: string; currency: string; declared_at: string; previous_declared_at: string;
   previous_per_share: string; new_per_share: string; stale: boolean};
+export type DividendIssuerNotice = {instrument: string; action: 'suspended' | 'schedule_changed'; published_on: string;
+  source_reference: string; source_url: string; cancelled_payment_date?: string | null};
+
+export function DividendIssuerNotices({notices}: {notices: DividendIssuerNotice[]}) {
+  if (!notices.length) return null;
+  return <section aria-label="Alterações confirmadas pelos emitentes">
+    <h3>Alterações confirmadas pelos emitentes</h3>
+    <ul>{notices.map(notice => <li key={notice.instrument + ':' + notice.source_reference}>
+      {notice.instrument} · {notice.action === 'suspended' ? 'Suspensão de dividendos' : 'Alteração da frequência de pagamento'}.
+      {' '}Estimativa anual retirada após comunicado de {dividendDate(notice.published_on)}.
+      {notice.cancelled_payment_date && <> Pagamento de {dividendDate(notice.cancelled_payment_date)} cancelado.</>}
+      {' '}<a href={notice.source_url}>Comunicado SEC {notice.source_reference}</a>
+    </li>)}</ul>
+  </section>;
+}
 
 export function dividendDistributionLabel(type?: DistributionType, period?: string | null) {
   if (type === 'regular') return 'Regular';

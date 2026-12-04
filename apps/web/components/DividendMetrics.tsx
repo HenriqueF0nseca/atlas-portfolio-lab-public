@@ -14,7 +14,9 @@ type Metrics = {as_of: string; yields: Yield[]; growth: {current_start: string; 
 
 const basisIssues: Record<string, string> = {
   unavailable: 'Histórico indisponível', incomplete: 'Histórico incompleto', currency_change: 'Mudança de moeda',
-  distribution_cut: 'Corte detetado', no_estimate: 'Sem estimativa anual disponível',
+  distribution_cut: 'Corte detetado', issuer_suspension: 'Suspensão confirmada pelo emitente',
+  issuer_schedule_change: 'Alteração de frequência confirmada pelo emitente',
+  no_estimate: 'Sem estimativa anual disponível',
 };
 const percent = new Intl.NumberFormat('pt-PT', {style: 'percent', maximumFractionDigits: 2});
 

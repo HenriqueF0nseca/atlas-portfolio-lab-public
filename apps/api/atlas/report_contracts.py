@@ -258,6 +258,15 @@ class DividendProviderEvent(BaseModel):
     ex_date: date | None = None
 
 
+class DividendIssuerNotice(BaseModel):
+    instrument: str
+    action: Literal['suspended', 'schedule_changed']
+    published_on: date
+    source_reference: str
+    source_url: str
+    cancelled_payment_date: date | None = None
+
+
 class DividendScenarioYear(BaseModel):
     year: int
     totals: dict[str, Decimal]
@@ -268,7 +277,8 @@ class DividendScenario(BaseModel):
     growth_percent: Decimal
     reinvestment_yield_percent: Decimal
     annual: list[DividendScenarioYear]
-    excluded: dict[str, Literal['unavailable', 'incomplete', 'currency_change', 'distribution_cut']]
+    excluded: dict[str, Literal['unavailable', 'incomplete', 'currency_change', 'distribution_cut',
+                                'issuer_suspension', 'issuer_schedule_change']]
 
 
 class DividendYield(BaseModel):
@@ -327,6 +337,7 @@ class DividendProjectionReport(BaseModel):
     calendar_unavailable: list[str]
     special_events: list[DividendProviderEvent]
     changes: list[DividendProviderEvent]
+    issuer_notices: list[DividendIssuerNotice] = Field(default_factory=list)
     scenario: DividendScenario | None = None
     metrics: PersonalDividendMetrics | None = None
 

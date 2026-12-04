@@ -7,9 +7,10 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy.orm import Session as DBSession
 from .report_contracts import DividendProjectionReport
-from .db import DividendLink, DividendPayment
+from .db import DividendLink, DividendPayment, Instrument
 from .dependencies import db_session, instrument, interval, lock_transaction_account, portfolio
 from .dividend_metrics import personal_dividend_metrics
+from .dividend_notices import ISSUER_DIVIDEND_NOTICES, projection_notice
 from .dividend_payment_routes import (
     active_dividend_payments,
     dividend_match_state,
@@ -223,6 +224,7 @@ async def dividend_projection(pid: str, db: DBSession = Depends(db_session),
     calendar_start, calendar_end = end + timedelta(days=1), end + timedelta(days=365)
     rows, unavailable, incomplete, no_distributions = [], [], [], []
     scheduled, calendar_unavailable, special_events, changes = [], [], [], []
+    issuer_notices = []
     scenario_excluded = {}
     stale = False
     ledger = valuation_trades(db, pid)
@@ -237,6 +239,10 @@ async def dividend_projection(pid: str, db: DBSession = Depends(db_session),
         if not quantity and last_trade[symbol] < start:
             continue
         listing = timeline.active(symbol, end)
+        notice = projection_notice(db.get(Instrument, listing), start, end) if quantity and listing in ISSUER_DIVIDEND_NOTICES else None
+        if notice:
+            issuer_notices.append(notice)
+            scenario_excluded[listing] = 'issuer_suspension' if notice['action'] == 'suspended' else 'issuer_schedule_change'
         comparison_start = end - timedelta(days=815)
         start_of_listing = timeline.previous[listing].effective if listing in timeline.previous else comparison_start
         if quantity:
@@ -258,10 +264,14 @@ async def dividend_projection(pid: str, db: DBSession = Depends(db_session),
         except ProviderError:
             unavailable.append(listing)
             if quantity:
-                scenario_excluded[listing] = 'unavailable'
+                scenario_excluded.setdefault(listing, 'unavailable')
             continue
         stale |= delayed
         distributions = [row for row in observed if row['date'] >= start.isoformat()]
+        cancelled_day = notice['cancelled_payment_date'] if notice else None
+        if cancelled_day and notice['cancelled_declared_on']:
+            cancelled = (cancelled_day.isoformat(), notice['cancelled_declared_on'].isoformat())
+            distributions = [row for row in distributions if (row['payment_date'], row.get('declared_at')) != cancelled]
         payable = [event for event in distributions if event['payment_date']
                    and calendar_start.isoformat() <= event['payment_date'] <= calendar_end.isoformat()]
         for event in dividend_events(ledger, symbol, payable, splits=splits):
@@ -284,14 +294,16 @@ async def dividend_projection(pid: str, db: DBSession = Depends(db_session),
             incomplete.append(listing)
         recurring_units = {row['currency'] for row in distributions
                            if row['currency'] and distribution_type(row.get('period')) != 'special'}
+        special_events.extend({**event, 'instrument': listing} for event in distributions
+                              if event['distribution_type'] == 'special')
+        if notice:
+            continue
         if cuts:
             scenario_excluded[listing] = 'distribution_cut'
         elif len(recurring_units) > 1:
             scenario_excluded[listing] = 'currency_change'
         elif listing in incomplete:
             scenario_excluded[listing] = 'incomplete'
-        special_events.extend({**event, 'instrument': listing} for event in distributions
-                              if event['distribution_type'] == 'special')
         rows.extend({**row, 'quantity_as_of': end.isoformat(), 'quantity_basis': 'current_position', 'source': 'EODHD'}
                     for row in trailing_projection(listing, quantity, distributions, changes=cuts))
     scenario = {} if scenario_years is None else {'scenario': dividend_scenario(
@@ -304,6 +316,7 @@ async def dividend_projection(pid: str, db: DBSession = Depends(db_session),
             'incomplete': incomplete, 'no_distributions': no_distributions, 'stale': stale,
             'scheduled': sorted(scheduled, key=lambda event: event['payment_date'] or event['ex_date']),
             'calendar_unavailable': calendar_unavailable, 'special_events': special_events, 'changes': changes,
+            'issuer_notices': issuer_notices,
             **scenario, **metrics}
 
 
@@ -320,6 +333,7 @@ async def instrument_dividends(pid: str, symbol: str, start: date | None = None,
     timeline = listing_history(db)
     root = timeline.root(symbol)
     listing = timeline.active(root, end)
+    notice = projection_notice(db.get(Instrument, listing), projection_start, end) if listing in ISSUER_DIVIDEND_NOTICES else None
     aliases = {listing, root, *[old for old in timeline.next if timeline.root(old) == root]}
     ledger = [trade for trade in valuation_trades(db, pid) if trade.instrument_id == root]
     prev = active_dividend_payments().where(DividendPayment.instrument_id.in_(aliases),
@@ -352,7 +366,8 @@ async def instrument_dividends(pid: str, symbol: str, start: date | None = None,
             current_listing = [row for row in distributions if row['date'] >= start_of_listing.isoformat()]
             cuts = [row for row in declared_dividend_cuts(current_listing) if row['declared_at'] >= projection_start.isoformat()]
             changes = [{**row, 'instrument': listing, 'stale': stale} for row in cuts]
-            projection = trailing_projection(listing, quantity, recent, changes=cuts)
+            if not notice:
+                projection = trailing_projection(listing, quantity, recent, changes=cuts)
     except (ProviderError, IncompleteData) as error:
         issues.append(str(error))
     explicit = explicit_dividend_matches(db, [item['id'] for item in recorded])
@@ -360,4 +375,5 @@ async def instrument_dividends(pid: str, symbol: str, start: date | None = None,
     events = [{**row, 'instrument': timeline.active(root, date.fromisoformat(row['date']))} for row in events]
     return {'data': sorted(events, key=lambda event: event['date'], reverse=True), 'unmatched_payments': unmatched,
             'projection': projection, 'from': start, 'through': end, 'projection_start': projection_start,
-            'issues': issues, 'source': 'EODHD', 'stale': stale, 'observations': observations, 'changes': changes}
+            'issues': issues, 'source': 'EODHD', 'stale': stale, 'observations': observations, 'changes': changes,
+            'issuer_notices': [notice] if notice else []}

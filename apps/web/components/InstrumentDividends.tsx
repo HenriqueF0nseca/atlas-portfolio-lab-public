@@ -5,7 +5,8 @@ import {useSearchParams} from 'next/navigation';
 import Link from 'next/link';
 import {api} from './api';
 import {dividendDate, dividendDistributionLabel, dividendMoney, dividendPaymentHref, focusDividendAnchor,
-  DividendEstimateChanges, type DistributionType, type DividendEstimateChange} from './DividendPresentation';
+  DividendEstimateChanges, DividendIssuerNotices, type DistributionType, type DividendEstimateChange,
+  type DividendIssuerNotice} from './DividendPresentation';
 import ViewState from './ViewState';
 import Chart from './Chart';
 import {sumDecimalAmounts} from './cashMovementTotals';
@@ -30,6 +31,7 @@ type Report = {
   projection: {currency: string; quantity: string; annual_estimate: string}[];
   observations?: Observations | null;
   changes?: DividendEstimateChange[];
+  issuer_notices?: DividendIssuerNotice[];
   source: string; issues: string[]; stale: boolean; from: string; through: string; projection_start: string;
 };
 
@@ -132,6 +134,7 @@ export default function InstrumentDividends({id, account}: {id: string; account:
       </>}
       <h3>Estimativa anual</h3>
       <DividendEstimateChanges changes={data.changes ?? []}/>
+      <DividendIssuerNotices notices={data.issuer_notices ?? []}/>
       {data.projection.length ? <ul>{data.projection.map(row => <li key={row.currency}>{money(row.annual_estimate, row.currency)}</li>)}</ul> :
         <p>Sem estimativa para a posição atual.</p>}
       <p className="muted">A estimativa usa a posição atual e as distribuições desde {dividendDate(data.projection_start)}.</p>

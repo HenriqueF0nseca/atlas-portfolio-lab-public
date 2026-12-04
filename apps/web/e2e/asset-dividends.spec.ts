@@ -30,3 +30,23 @@ test('asset dividends distinguish declared and recorded amounts in the selected 
   await history.press('ArrowRight');
   await expect.poll(() => history.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
 });
+
+test('issuer notice explains the excluded projection and links to the filing', async ({page}) => {
+  const filing = 'https://www.sec.gov/Archives/edgar/data/876427/000119312526471010/d125105d8k.htm';
+  await page.route('**/api/v1/instruments/MNRO.US', route => route.fulfill({json: {
+    id: 'MNRO.US', name: 'Monro, Inc.', exchange: 'US', currency: 'USD',
+  }}));
+  await page.route('**/api/v1/instruments/MNRO.US/quote', route => route.fulfill({json: {data: []}}));
+  await page.route('**/api/v1/watchlist', route => route.fulfill({json: []}));
+  await page.route('**/api/v1/portfolios/demo/instruments/MNRO.US/dividends', route => route.fulfill({json: {
+    source: 'TEST', stale: false, issues: [], from: '2026-01-01', through: '2026-12-04', projection_start: '2025-12-05',
+    data: [], unmatched_payments: [], projection: [],
+    issuer_notices: [{instrument: 'MNRO.US', action: 'suspended', published_on: '2026-11-23',
+      source_reference: '0001193125-26-471010', source_url: filing}],
+  }}));
+  await page.goto('/instruments/MNRO.US?account=demo&view=dividends');
+  const notice = page.getByRole('region', {name: 'Alterações confirmadas pelos emitentes'});
+  await expect(notice).toContainText('Suspensão de dividendos');
+  await expect(notice.getByRole('link', {name: 'Comunicado SEC 0001193125-26-471010'})).toHaveAttribute('href', filing);
+  await expect(page.getByText('Sem estimativa para a posição atual.')).toBeVisible();
+});

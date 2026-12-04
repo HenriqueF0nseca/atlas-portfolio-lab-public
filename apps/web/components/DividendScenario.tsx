@@ -7,6 +7,8 @@ import {dividendMoney} from './DividendPresentation';
 const exclusionLabels = {
   unavailable: 'Histórico indisponível', incomplete: 'Histórico incompleto',
   currency_change: 'Mudança de moeda', distribution_cut: 'Corte detetado',
+  issuer_suspension: 'Suspensão confirmada pelo emitente',
+  issuer_schedule_change: 'Alteração de frequência confirmada pelo emitente',
 } as const;
 type Scenario = {
   annual: {year: number; totals: Record<string, string>}[];
