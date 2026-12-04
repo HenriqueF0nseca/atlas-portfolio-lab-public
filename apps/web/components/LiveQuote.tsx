@@ -4,7 +4,7 @@ import {useEffect, useState} from 'react';
 import {api} from './api';
 import {chartAmount, chartDate} from './chartPresentation';
 
-type Quote = {
+export type Quote = {
   data: {price: string; as_of: string}[];
   currency: string;
   source: string;

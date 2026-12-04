@@ -1,5 +1,42 @@
 import {test, expect} from '@playwright/test';
 
+test('open positions refresh independent quotes without changing closing valuations', async ({page}) => {
+  await page.clock.install();
+  const requests: string[] = [];
+  let latest = '175';
+  await page.route('**/api/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/positions')) return route.fulfill({json: {
+      'FIRST.US': {quantity: '1', cost: '100', currency: 'USD'},
+      'SECOND.XETRA': {quantity: '1', cost: '40', currency: 'EUR'},
+      'MISSING.US': {quantity: '1', cost: '10', currency: 'USD'},
+      'CLOSED.US': {quantity: '0', cost: '0', currency: 'USD'},
+    }});
+    if (path.endsWith('/history')) return route.fulfill({json: {data: [], positions: {'FIRST.US': '160'}}});
+    if (!path.endsWith('/quote')) return route.fulfill({json: []});
+    const id = path.split('/').at(-2)!;
+    requests.push(id);
+    if (id === 'MISSING.US') return route.fulfill({status: 503, json: {detail: 'Fornecedor indisponível'}});
+    return route.fulfill({json: {currency: id === 'FIRST.US' ? 'USD' : 'EUR', source: 'Fonte de teste',
+      refresh_after_seconds: id === 'FIRST.US' ? 60 : 300,
+      data: [{price: id === 'FIRST.US' ? latest : '45', as_of: '2026-03-02T15:10:00+00:00'}]}});
+  });
+  await page.goto('/portfolio?account=demo');
+  const positions = page.locator('#posicoes');
+  const first = positions.getByRole('row', {name: /FIRST.US/});
+  const second = positions.getByRole('row', {name: /SECOND.XETRA/});
+  await expect(first.getByText(/175,00.*por unidade/)).toBeVisible();
+  await expect(first.locator('.position-value')).toContainText('160,00');
+  await expect(second.getByText(/45,00.*€/)).toBeVisible();
+  await expect(positions.getByRole('row', {name: /MISSING.US/}).getByText('Cotação indisponível')).toBeVisible();
+  await expect(first.locator('time')).toHaveAttribute('datetime', '2026-03-02T15:10:00+00:00');
+  latest = '180';
+  await page.clock.fastForward(61_000);
+  await expect(first.getByText(/180,00.*por unidade/)).toBeVisible();
+  expect(requests.filter(id => id === 'SECOND.XETRA')).toHaveLength(1);
+  expect(requests).not.toContain('CLOSED.US');
+});
+
 test('portfolio filters chart observations by period and hides private values', async ({page}) => {
   await page.route('**/api/v1/portfolios', route => route.fulfill({json: [{id: 'demo', name: 'Demonstração'}]}));
   await page.route('**/api/v1/instruments/metadata?*', route => route.fulfill({json: {data: {'AMD.US': {name: 'Advanced Micro Devices'}}}}));

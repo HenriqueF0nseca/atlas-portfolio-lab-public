@@ -4,10 +4,11 @@ import Link from 'next/link';
 import {useState} from 'react';
 import {portfolioLink} from './portfolioLinks';
 import {useInstrumentNames} from './useInstrumentNames';
-import {chartAmount, formatQuantity} from './chartPresentation';
+import {chartAmount, chartDate, formatQuantity} from './chartPresentation';
 import {fxPairLabel} from './displayCurrency';
 import {sumDecimalAmounts} from './cashMovementTotals';
 import OpenPurchaseLots from './OpenPurchaseLots';
+import {usePositionQuotes} from './usePositionQuotes';
 import type {AccountOption} from './AccountSelect';
 
 export type Position = {quantity: string; cost: string; currency: string; average_cost?: string | null};
@@ -73,6 +74,7 @@ export default function PortfolioPositions({positions, values, valuations, accou
   const [sort, setSort] = useState<{key: SortKey; ascending: boolean}>({key: 'value', ascending: false});
   const opened = Object.entries(positions ?? {}).filter(([, row]) => Number(row.quantity) !== 0);
   const names = useInstrumentNames(opened.map(([id]) => id));
+  const quotes = usePositionQuotes(hidden || error ? [] : opened.map(([id]) => id));
   const rows = opened.map(([id, position]) => {
     const value = values?.[id];
     const cost = Number(position.cost);
@@ -105,6 +107,7 @@ export default function PortfolioPositions({positions, values, valuations, accou
     </div>
     {error ? <p role="alert">{error}</p> : !positions ? <p role="status">A obter posições…</p> : <>
       <h3>Posições abertas <span>{open.length}</span></h3>
+      {!hidden && open.length > 0 && <p className="muted">Os valores e ganhos usam a avaliação de fecho. A última cotação tem a hora do fornecedor e pode ter atraso.</p>}
       {open.length ? <table className="position-table">
         <colgroup><col className="position-asset-column"/><col/><col/><col/><col/><col/></colgroup>
         <thead><tr>{columns.map(([key, label]) =>
@@ -134,8 +137,9 @@ export default function PortfolioPositions({positions, values, valuations, accou
           <td className="position-value">
             {amount(row.value, currency, hidden)}
             {row.valuation && <small className="position-secondary">
-              {amount(row.valuation.price, row.valuation.local_currency, hidden)} por unidade
+              {amount(row.valuation.price, row.valuation.local_currency, hidden)} por unidade · Fecho
             </small>}
+            {!hidden && <PositionQuote observation={quotes[row.id]}/>}
           </td>
           <td className={'position-profit ' + (hidden || !row.profit ? '' : row.profit < 0 ? 'portfolio-loss' : 'portfolio-gain')}>
             {amount(row.profit, currency, hidden, true)}
@@ -148,6 +152,19 @@ export default function PortfolioPositions({positions, values, valuations, accou
       {open.length > 0 && <OpenPurchaseLots account={account} accounts={accounts} hidden={hidden} refresh={refresh}/>}
     </>}
   </section>;
+}
+
+function PositionQuote({observation}: {observation?: ReturnType<typeof usePositionQuotes>[string]}) {
+  const quote = observation?.quote;
+  const last = quote?.data[0];
+  if (!quote || !last) return <small className="position-secondary">
+    {observation?.failed ? 'Cotação indisponível' : 'A obter cotação…'}
+  </small>;
+  return <small className="position-secondary">
+    Última cotação · {chartAmount(last.price, quote.currency)} por unidade<br/>
+    <time dateTime={last.as_of}>{chartDate(Date.parse(last.as_of), true, true)}</time> · {quote.source}
+    {(observation.failed || quote.stale) && ' · Sem atualização'}
+  </small>;
 }
 
 function PositionValuationDetail({valuation, hidden}: {valuation: PositionValuation; hidden: boolean}) {
