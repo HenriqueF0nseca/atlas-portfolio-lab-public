@@ -8,12 +8,14 @@ import os
 import re
 import sys
 from time import sleep
+from urllib.parse import urljoin
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 ARCHIVE = 'https://www.sec.gov/Archives/edgar/data'
 SUBMISSIONS = 'https://data.sec.gov/submissions'
 FORMS = {'8-K', '8-K/A', '6-K', '6-K/A'}
+HTML_DOCUMENT = re.compile(r'[A-Za-z0-9_.-]+\.html?')
 DIVIDEND = r'(?:(?:the|its|our|previously|declared|regular|monthly|quarterly|annual|future|common|stock|cash)\s+){0,8}dividends?\b'
 SIGNALS = {
     'suspension': rf'\b(?:suspended|(?:elected|decided|approved a decision) to suspend)\s+{DIVIDEND}',
@@ -43,6 +45,42 @@ class FilingText(HTMLParser):
             self.parts.append(data)
 
 
+class FilingExhibits(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.column = 0
+        self.link = None
+        self.kind = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'tr':
+            self.column, self.link, self.kind = 0, None, []
+        elif tag == 'td':
+            self.column += 1
+        elif tag == 'a' and self.column == 3 and not self.link:
+            self.link = dict(attrs).get('href')
+
+    def handle_data(self, data):
+        if self.column == 4:
+            self.kind.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'tr':
+            if self.link and re.fullmatch(r'EX-99(?:\.\d+)?', ''.join(self.kind).strip()):
+                self.links.append(self.link)
+            self.column = 0
+
+
+def filing_exhibits(index, directory):
+    parser = FilingExhibits()
+    parser.feed(index)
+    parser.close()
+    urls = (urljoin(directory, link) for link in parser.links)
+    return list(dict.fromkeys(url for url in urls if url.startswith(directory)
+                              and HTML_DOCUMENT.fullmatch(url.removeprefix(directory))))[:4]
+
+
 def candidate_actions(document):
     parser = FilingText()
     parser.feed(document)
@@ -62,12 +100,16 @@ def scan_issuer(cik, submissions, start, end, fetch_document):
             continue
         if not re.fullmatch(r'[0-9]{10}-[0-9]{2}-[0-9]{6}', accession):
             continue
-        if not re.fullmatch(r'[A-Za-z0-9_.-]+\.html?', document):
+        if not HTML_DOCUMENT.fullmatch(document):
             continue
-        url = f"{ARCHIVE}/{int(cik)}/{accession.replace('-', '')}/{document}"
-        signals = candidate_actions(fetch_document(url))
-        if signals:
-            results.append({'filing_date': day, 'accession': accession, 'form': form, 'signals': signals, 'url': url})
+        directory = f"{ARCHIVE}/{int(cik)}/{accession.replace('-', '')}/"
+        main_url = directory + document
+        main_signals = candidate_actions(fetch_document(main_url))
+        exhibits = filing_exhibits(fetch_document(directory + accession + '-index.htm'), directory)
+        documents = [(main_url, main_signals)]
+        documents.extend((url, candidate_actions(fetch_document(url))) for url in exhibits if url != main_url)
+        results.extend({'filing_date': day, 'accession': accession, 'form': form, 'signals': signals, 'url': url}
+                       for url, signals in documents if signals)
     return results
 
 
