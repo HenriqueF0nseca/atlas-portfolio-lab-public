@@ -1,32 +1,35 @@
 :root {
-  --canvas: #141413;
-  --sidebar: #191918;
-  --panel: #1e1e1c;
-  --input: #262624;
-  --hover: #2d2d2b;
-  --border: #353533;
-  --border-strong: #77746b;
-  --text: #eeeae3;
-  --text-strong: #fffcf5;
-  --text-muted: #b8b3aa;
-  --accent: #e8c28a;
-  --accent-surface: #392f23;
+  --canvas: #141414;
+  --sidebar: #171717;
+  --panel: #1b1b1b;
+  --input: #242424;
+  --hover: #2b2b2b;
+  --border: #323232;
+  --border-strong: #777777;
+  --text: #ededed;
+  --text-strong: #fafafa;
+  --text-muted: #adadad;
+  --accent: #e1bc86;
+  --accent-surface: #302820;
   --positive: #72c99b;
   --negative: #f18d88;
-  --action: #eae1d2;
-  --action-text: #191613;
+  --action: #efefef;
+  --action-text: #191919;
   --warning-border: #9d6c52;
   --warning-surface: #362822;
   --warning-text: #f2c5a2;
   --primary-surface: #453624;
-  --type-page: clamp(27px,3vw,40px);
+  --rail-width: 210px;
+  --page-gutter: clamp(24px,3vw,48px);
+  --panel-radius: 9px;
+  --type-page: clamp(25px,2.4vw,34px);
   --type-section: 15px;
   --type-data: 13px;
   --type-detail: 12px;
   --type-metric: clamp(23px,3vw,34px);
   color-scheme: dark;
   accent-color: var(--accent);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--canvas);
   color: var(--text);
 }
@@ -35,15 +38,15 @@
 body {margin:0}
 a {color:inherit;text-decoration:none}
 a:hover {color:var(--accent)}
-aside {position:fixed;inset:0 auto 0 0;width:235px;background:var(--sidebar);border-right:1px solid var(--border);padding:35px 23px;display:flex;flex-direction:column}
-.brand {font-size:25px;letter-spacing:4px;font-weight:bold;color:var(--accent)}
-.brand span {display:block;font-size:10px;letter-spacing:3px;margin:10px 0 38px;color:var(--text-muted)}
+.atlas-sidebar {position:fixed;inset:0 auto 0 0;width:var(--rail-width);background:var(--sidebar);border-right:1px solid var(--border);padding:24px 14px;display:flex;flex-direction:column}
+.brand {display:block;padding-inline:10px;font-size:21px;letter-spacing:2px;font-weight:750;color:var(--accent)}
+.brand span {display:block;font-size:10px;letter-spacing:2px;margin:4px 0 25px;color:var(--text-muted)}
 nav {display:grid;gap:7px}
 nav a {padding:12px 10px;border-radius:7px}
 nav a:hover {background:var(--hover)}
 aside small {margin-top:auto;color:var(--text-muted);line-height:1.8}
-main {margin-left:235px;padding:0 5vw 50px;max-width:1600px}
-.atlas-header {position:relative;min-height:60px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;font-size:13px;color:var(--text-muted);margin-bottom:22px}
+main {margin-left:var(--rail-width);padding:0 var(--page-gutter) 50px;max-width:1640px}
+.atlas-header {position:relative;min-height:56px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;font-size:13px;color:var(--text-muted);margin-bottom:18px}
 .atlas-header-home {font-weight:700;color:var(--text)}
 .atlas-header-search {margin-left:auto;min-height:44px;display:flex;align-items:center}
 .atlas-header {flex-wrap:wrap}
@@ -51,11 +54,11 @@ main {margin-left:235px;padding:0 5vw 50px;max-width:1600px}
 .skip-link {position:fixed;top:8px;left:8px;z-index:10;translate:0 -160%;padding:12px;background:var(--action);color:var(--action-text);border-radius:6px}
 .skip-link:focus {translate:0 0}
 kbd {padding:5px;border:1px solid var(--border-strong);border-radius:4px;margin-left:8px}
-h1 {font-size:var(--type-page);font-weight:500;letter-spacing:-1px}
-h2 {font-size:19px;font-weight:500}
+h1 {font-size:var(--type-page);font-weight:650;letter-spacing:-.035em}
+h2 {font-size:18px;font-weight:650;letter-spacing:-.015em}
 p {color:var(--text-muted);line-height:1.7}
 .eyebrow {font-size:11px;letter-spacing:3px;color:var(--accent)}
-.panel {padding:25px;background:var(--panel);border:1px solid var(--border);border-radius:12px;margin-top:25px;overflow:auto}
+.panel {padding:20px;background:var(--panel);border:1px solid var(--border);border-radius:var(--panel-radius);margin-top:18px;overflow:auto}
 .row {display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 0;border-bottom:1px solid var(--border)}
 .row:last-child {border:0}
 .muted {font-size:var(--type-detail);color:var(--text-muted)}
@@ -111,7 +114,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 
 @media (max-width:800px) {
   .atlas-sidebar {display:none}
-  main {margin:0;padding:0 18px 30px}
+  main {margin:0;padding:0 clamp(12px,3vw,20px) 30px}
   .atlas-header {min-height:56px;margin-bottom:18px;gap:8px}
   .atlas-header kbd {display:none}
   .atlas-mobile-menu {display:block}
@@ -126,12 +129,13 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 }
 
 .portfolio-dashboard h2 {font-size:var(--type-section);font-weight:700;margin:0}
-.portfolio-dashboard .panel {margin-top:16px;padding:16px;border-radius:13px}
+.portfolio-dashboard .panel {margin-top:14px;padding:16px}
+.portfolio-dashboard .portfolio-summary {background:var(--sidebar);padding-inline:20px}
 .portfolio-dashboard .portfolio-value {font-size:clamp(32px,4vw,46px);font-weight:700;color:var(--text-strong);margin:6px 0;line-height:1.1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .portfolio-controls {display:flex;gap:5px;overflow-x:auto}
 .portfolio-dashboard button {border:0;background:transparent;color:var(--text-muted);padding:7px 12px;white-space:nowrap;font-size:13px}
 .portfolio-dashboard button[aria-pressed=true],.portfolio-dashboard button:hover {background:var(--hover);color:var(--text-strong)}
-.portfolio-section-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:15px}
+.portfolio-section-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .portfolio-action {background:var(--text-strong);color:var(--action-text);border-radius:5px;padding:5px 9px;font-size:12px;font-weight:700}
 .portfolio-action:hover {background:var(--action);color:var(--action-text)}
 .portfolio-dashboard td,.portfolio-dashboard th {border-color:var(--border);padding:12px 4px}
@@ -173,7 +177,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-chart-toolbar {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-top:16px;padding:10px 0;border-block:1px solid var(--border)}
 .portfolio-chart-periods {grid-column:1/-1}
 .portfolio-chart-toolbar button {min-height:36px;padding-inline:9px}
-.portfolio-chart-toolbar button[aria-pressed="true"] {color:var(--accent);background:var(--accent-surface)}
+.portfolio-chart-toolbar button[aria-pressed="true"] {color:var(--text-strong);background:var(--hover);box-shadow:inset 0 -2px var(--accent)}
 .portfolio-chart-coverage {margin:8px 0 0;color:var(--text-muted);font-size:12px}
 .portfolio-reference {display:contents}
 .portfolio-reference-result {grid-column:1/-1;padding:12px 0;border-top:1px solid var(--border)}
@@ -195,9 +199,9 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-close-note {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;padding:14px 0 3px;font-size:13px}
 .portfolio-close-note span {color:var(--text-muted);font-size:12px}
 .portfolio-intraday {width:100%;min-width:0}
-.portfolio-subnav {display:flex;gap:4px;overflow:auto;margin-top:10px;border-bottom:1px solid var(--border)}
-.portfolio-subnav a {padding:10px 12px;white-space:nowrap;font-size:13px}
-.portfolio-subnav a:hover {background:var(--hover)}
+.portfolio-subnav {display:flex;gap:3px;overflow:auto;margin-top:10px;border-bottom:1px solid var(--border)}
+.portfolio-subnav a {display:flex;align-items:center;min-height:44px;padding:6px 11px;white-space:nowrap;font-size:13px;color:var(--text-muted);border-radius:0;border-bottom:2px solid transparent}
+.portfolio-subnav a:hover,.portfolio-subnav a:focus-visible {color:var(--text-strong);border-bottom-color:var(--accent);background:var(--input)}
 .portfolio-dashboard section[id] {scroll-margin-top:70px}
 .allocation-groups,.allocation-contributors {list-style:none;padding:0;margin:0}
 .allocation-groups {max-height:25rem;overflow:auto}
@@ -229,12 +233,15 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-instrument {display:inline-flex;align-items:center;gap:9px;max-width:100%;text-align:left}
 .portfolio-instrument-label {display:grid;gap:3px;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .portfolio-instrument-label small {font-size:11px;color:var(--text-muted)}
-.portfolio-initial {display:grid;place-items:center;flex:none;background:var(--accent-surface);color:var(--accent);border-radius:8px;width:34px;height:34px;font-size:14px;font-weight:700}
+.portfolio-initial {display:grid;place-items:center;flex:none;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:7px;width:32px;height:32px;font-size:13px;font-weight:700}
 .portfolio-positions h3 {margin:8px 0;font-size:13px}
 .portfolio-positions h3 span,.portfolio-closed summary span {margin-left:6px;color:var(--text-muted);font-size:12px}
 .position-table {table-layout:fixed;font-variant-numeric:tabular-nums}
 .position-asset-column {width:36%}
 .portfolio-dashboard .position-table th,.portfolio-dashboard .position-table td {padding:10px 4px;vertical-align:top}
+.position-table thead th {background:var(--sidebar)}
+.position-table tbody tr:focus-within {background:var(--input)}
+@media (hover:hover) {.position-table tbody tr:hover {background:var(--input)}}
 .portfolio-dashboard .position-table td {white-space:normal;overflow-wrap:anywhere}
 .position-secondary {display:block;margin-top:3px;font-size:11px;line-height:1.35;color:var(--text-muted)}
 .portfolio-dashboard .position-table th button {padding:4px;min-height:32px;white-space:normal}
@@ -316,11 +323,12 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .performance-metrics dd {margin:4px 0 0;font-size:clamp(24px,3vw,35px);font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .performance-chart-tools {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
 .performance-chart-tools h2 {margin:0}
-.atlas-navigation {gap:16px;overflow:auto}
-.atlas-nav-group {display:grid;gap:3px}
-.atlas-nav-group > span {color:var(--text-muted);font-size:11px;padding:3px 10px}
-.atlas-nav-group a {font-size:13px;padding:9px 10px}
-.atlas-nav-group a[aria-current="page"] {background:var(--accent-surface);color:var(--text);box-shadow:inset 2px 0 var(--accent)}
+.atlas-navigation {gap:12px;overflow:auto}
+.atlas-nav-group {display:grid;gap:2px}
+.atlas-nav-group > span {color:var(--text-muted);font-size:11px;padding:4px 10px}
+.atlas-nav-group a {font-size:13px;padding:8px 10px;color:var(--text-muted)}
+.atlas-nav-group a:hover,.atlas-nav-group a[aria-current="page"] {color:var(--text-strong)}
+.atlas-nav-group a[aria-current="page"] {background:var(--input);box-shadow:inset 2px 0 var(--accent);font-weight:650}
 .market-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .market-heading h1 {margin:12px 0}
 .page-heading .market-heading {margin-bottom:8px}
@@ -338,7 +346,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .market-workspace .market-switch a[aria-current="page"] {border-color:var(--accent);color:var(--text)}
 .market-search {max-width:640px}
 .market-search input {min-height:51px;margin-top:8px;background:var(--input)}
-.market-results {margin-top:24px;padding:0 14px 8px;border:1px solid var(--border);border-radius:10px;background:var(--sidebar)}
+.market-results {margin-top:18px;padding:0 14px 8px;border:1px solid var(--border);border-radius:var(--panel-radius);background:var(--panel)}
 .market-results>p {margin:12px 8px}
 .market-tools {display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:14px 8px}
 .market-tools p {margin:0;font-size:13px;color:var(--text-muted)}
@@ -352,7 +360,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .market-row {display:flex;align-items:center;gap:8px}
 .market-asset {display:grid;grid-template-columns:40px minmax(0,1fr) minmax(44px,auto);align-items:center;gap:12px;padding:12px 8px;flex:1;min-width:0}
 .market-asset:hover {background:var(--hover)}
-.market-symbol {display:grid;place-items:center;aspect-ratio:1;background:var(--accent-surface);color:var(--accent);border-radius:8px;font-size:11px;font-weight:700}
+.market-symbol {display:grid;place-items:center;aspect-ratio:1;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:7px;font-size:11px;font-weight:700}
 .market-name,.market-listing {display:grid;gap:5px;min-width:0;font-size:13px;overflow-wrap:anywhere}
 .market-name span,.market-listing {color:var(--text-muted);font-size:12px}
 .market-listing {max-width:9rem;text-align:right;line-height:1.3}
@@ -432,12 +440,12 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .ledger-full .portfolio-ledger-filters input,.ledger-full .portfolio-ledger-filters select {min-height:44px}
 .ledger-full .portfolio-ledger-filters label,.ledger-full .portfolio-ledger-filters input,.ledger-full .portfolio-ledger-filters select {min-width:0}
 .ledger-full .portfolio-ledger-filters button {justify-self:start;padding:8px 10px;font-size:13px}
-.trade-months h2 {margin:16px 0 6px;font-size:14px}
+.trade-months h2 {margin:16px 0 6px;font-size:14px;color:var(--text-strong)}
 .trade-months h2::first-letter {text-transform:uppercase}
 .trade-day h3 {margin:10px 0 3px;font-size:12px;color:var(--text-muted)}
 .trade-months ul,.cash-months {list-style:none;margin:0;padding:0}
 .trade-months li,.cash-months li {border-top:1px solid var(--border);padding:12px 0}
-.trade-months li {position:relative;padding:8px 0}
+.trade-months li {position:relative;padding:6px 0}
 .trade-line {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding-inline-end:46px;min-height:44px}
 .trade-line.trade-activity {padding-inline-end:0}
 .trade-asset p,.trade-extra dl {font-size:12px;color:var(--text-muted)}
@@ -449,7 +457,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .trade-buy {color:var(--positive)}
 .trade-sell {color:var(--accent)}
 .trade-gross {max-width:10rem;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.trade-extra > summary {position:absolute;inset:8px 0 auto auto;display:grid;place-items:center;width:44px;min-height:44px;margin:0;font-size:18px}
+.trade-extra > summary {position:absolute;inset:6px 0 auto auto;display:grid;place-items:center;width:44px;min-height:44px;margin:0;font-size:18px}
 .trade-extra[open] > summary span {rotate:180deg}
 .trade-extra > dl {display:flex;flex-wrap:wrap;gap:8px 18px;padding:8px 0 0;margin:0}
 .trade-extra dd {margin:3px 0;color:var(--text)}
@@ -578,7 +586,9 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .portfolio-add-account[open] {grid-column:1/-1}
   .portfolio-add-account[open] summary {width:44px}
   .portfolio-context select,.portfolio-chart-toolbar button {min-height:44px}
-  .portfolio-dashboard .portfolio-summary-compact {margin-top:8px;padding:12px}
+  .portfolio-dashboard .portfolio-summary {padding-inline:12px}
+  .portfolio-dashboard .portfolio-summary-compact {margin-top:8px;padding-block:10px}
+  .portfolio-summary-compact .portfolio-value {margin-block:4px;font-size:30px}
   .portfolio-summary-compact .portfolio-summary-metrics {gap:6px}
   .portfolio-summary-compact .portfolio-valuation-meta {display:flex;flex-basis:100%;align-items:baseline;flex-wrap:wrap;gap:4px 7px}
   .portfolio-summary-compact .portfolio-chart-toolbar {margin-top:6px;padding:0;gap:2px}
@@ -587,7 +597,9 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .portfolio-summary-compact > details {margin:4px 0 0}
   .portfolio-summary-compact > details > summary {margin:0;min-height:36px;display:flex;align-items:center}
   .portfolio-dashboard .portfolio-positions {margin-top:8px;padding:12px}
-  .portfolio-positions .portfolio-section-heading {margin-bottom:8px}
+  .portfolio-positions .portfolio-section-heading {margin-bottom:6px}
+  .portfolio-positions h3 {margin-block:5px}
+  .portfolio-dashboard .position-table thead th {padding-block:7px}
   .portfolio-valuation-meta small time {display:inline}
   .portfolio-chart-toolbar {grid-template-columns:minmax(0,1fr);gap:4px}
   .portfolio-chart-toolbar > button {justify-self:start}
