@@ -51,6 +51,40 @@ describe('XTB cash operations workbook', () => {
     ]);
   });
 
+  it('accepts a matching ticker in the execution comment on the first data row', () => {
+    const report = parseXtbWorkbook([{sheet: 'Cash Operations', data: [[], [], [], [],
+      ['Type', 'Ticker', 'Time', 'ID', 'Comment'],
+      ['Stock purchase', 'EXAMPLE.US', '2026-01-02 10:00:00', 'buy-1', 'OPEN BUY EXAMPLE.US 0.125/1 @ 42.50'],
+      ['Stock sell', 'EXAMPLE.US', '2026-01-03 10:00:00', 'sale-1', 'CLOSE BUY EXAMPLE.US 0.125 @ 43.50'],
+    ]}]);
+    expect(report.trades).toMatchObject([{line: 6, quantity: '0.125', price: '42.50', side: 'BUY'},
+      {quantity: '0.125', price: '43.50', side: 'SELL'}]);
+    expect(() => parseXtbWorkbook([{sheet: 'Cash Operations', data: [
+      ['Type', 'Ticker', 'Time', 'ID', 'Comment'],
+      ['Stock purchase', 'EXAMPLE.US', '2026-01-02 10:00:00', 'buy-1', 'OPEN BUY OTHER.US 1 @ 42.50'],
+    ]}])).toThrow(/ticker.*comentário/i);
+  });
+
+  it('matches XTB withholding by position and reconciles explicit dividend and tax reversals', () => {
+    const report = parseXtbWorkbook([{sheet: 'Cash Operations', data: [
+      ['Currency: USD'], ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount', 'Position ID'],
+      ['Withholding tax', 'EXAMPLE.US', '2026-01-08 10:01:00', 'tax-return', 'corr EXAMPLE.US USD WHT 15% from 2026-01-02', '0.30', 'p1'],
+      ['Dividend', 'EXAMPLE.US', '2026-01-08 10:00:00', 'reverse', 'corr EXAMPLE.US USD 2/ SHR from 2026-01-02', '-2', 'p1'],
+      ['Dividend', 'EXAMPLE.US', '2026-01-08 10:00:00', 'corrected', '', '3', 'p1'],
+      ['Withholding tax', 'EXAMPLE.US', '2026-01-08 10:02:00', 'corrected-tax', '', '-0.45', 'p1'],
+      ['Dividend', 'EXAMPLE.US', '2026-01-02 10:00:00', 'reversed-original', '', '2', 'p1'],
+      ['Withholding tax', 'EXAMPLE.US', '2026-01-02 10:00:00', 'reversed-tax', '', '-0.30', 'p1'],
+      ['Dividend', 'EXAMPLE.US', '2026-01-02 10:00:00', 'kept-original', '', '5', 'p2'],
+      ['Withholding tax', 'EXAMPLE.US', '2026-01-02 10:00:00', 'kept-tax', '', '-0.75', 'p2'],
+    ]}]);
+    const listings = {'EXAMPLE.US': {id: 'EXAMPLE.US', currency: 'USD'}};
+    expect(xtbPayments(report, listings, report.accountCurrency)).toMatchObject([
+      {external_reference: 'kept-original', received_amount: '4.25', withheld_tax: '0.75'},
+      {external_reference: 'corrected', received_amount: '2.55', withheld_tax: '0.45'},
+    ]);
+    expect(report.warnings).toEqual([expect.stringMatching(/2 correções/i)]);
+  });
+
   it('imports dividends in the account currency and subtracts a linked withholding from the credit', () => {
     const report = parseXtbWorkbook([{sheet: 'Cash Operations', data: [
       ['Currency: EUR'],
@@ -78,6 +112,19 @@ describe('XTB cash operations workbook', () => {
       {fees: '2', fee_currency: 'EUR', currency: 'USD'},
     ]);
     expect(report.warnings).toEqual([expect.stringMatching(/Linha 4.*comissão/i)]);
+  });
+
+  it('only assigns a next-day SEC fee to a uniquely identified sale', () => {
+    const report = parseXtbWorkbook([{sheet: 'Cash Operations', data: [
+      ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount', 'Position ID'],
+      ['Stock sell', 'EXAMPLE.US', '2026-01-03 10:00:00', 'sale-1', 'CLOSE BUY 1 @ 42', '42', 'p1'],
+      ['SEC fee', 'EXAMPLE.US', '2026-01-04 10:01:00', 'fee-1', '', '-0.03', 'p1'],
+      ['Stock sell', 'EXAMPLE.US', '2026-01-03 10:00:00', 'sale-2', 'CLOSE BUY 1 @ 42', '42', 'p2'],
+      ['Stock sell', 'EXAMPLE.US', '2026-01-03 10:00:00', 'sale-3', 'CLOSE BUY 2 @ 42', '84', 'p2'],
+      ['SEC fee', 'EXAMPLE.US', '2026-01-04 10:01:00', 'fee-2', '', '-0.03', 'p2'],
+    ]}]);
+    expect(report.trades.map(trade => trade.fees.length)).toEqual([1, 0, 0]);
+    expect(report.warnings).toEqual([expect.stringMatching(/Linha 6.*sem correspondência única/i)]);
   });
 
   it('uses explicit references for simultaneous dividends and combines distinct fees in one currency', () => {

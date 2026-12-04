@@ -1,11 +1,12 @@
 import type {Sheet} from 'read-excel-file/universal';
 
 type Listing = {id: string; currency: string; instrument_type?: string | null};
-type Entry = {symbol: string; line: number; time: string; date: string; reference: string};
+type Entry = {symbol: string; line: number; time: string; date: string; reference: string; position?: string};
 type Cash = {amount: string; currency?: string};
 type Trade = Entry & {side: 'BUY' | 'SELL'; quantity: string; price: string; fees: Cash[]};
 type Payment = Entry & Cash & {taxes: Cash[]};
-type Charge = Entry & Cash & {relatedReference?: string; tradeSpecific: boolean};
+type Charge = Entry & Cash & {relatedReference?: string; tradeSpecific: boolean; saleFee?: boolean};
+type Reversal = Entry & Cash & {originalDate: string; kind: 'dividend' | 'tax'};
 type Report = {trades: Trade[]; payments: Payment[]; ignored: number; warnings: string[]; accountCurrency?: string};
 type CashReport = {moves: (Cash & {reference: string; date: string; kind: 'DEPOSIT' | 'WITHDRAWAL'; line: number})[];
   ignored: number; accountCurrency?: string};
@@ -19,7 +20,7 @@ const buyTypes = new Set(['stock purchase', 'stock buy', 'etf purchase', 'etf bu
 const sellTypes = new Set(['stock sale', 'stock sell', 'etf sale', 'etf sell', 'venda de acoes',
   'venda de acao', 'venda de etf', 'venda de etfs']);
 const dividendTypes = new Set(['dividend', 'stock dividend', 'etf dividend', 'dividendo', 'dividendos', 'pagamento de dividendo']);
-const taxTypes = new Set(['dividend tax', 'dividend withholding tax', 'imposto sobre dividendos', 'retencao na fonte sobre dividendos']);
+const taxTypes = new Set(['dividend tax', 'dividend withholding tax', 'withholding tax', 'imposto sobre dividendos', 'retencao na fonte sobre dividendos']);
 const tradeCommissionTypes = new Set(['stock commission', 'stock purchase commission', 'stock sale commission', 'etf commission',
   'trade commission', 'comissao de negociacao', 'comissao de compra', 'comissao de venda']);
 const depositTypes = new Set(['deposit', 'deposito', 'deposit of funds', 'deposito de fundos']);
@@ -38,6 +39,7 @@ const headers = {
   commission: ['commission', 'trade commission', 'comissao'],
   commissionCurrency: ['commission currency', 'moeda da comissao'],
   relatedReference: ['trade id', 'trade reference', 'dividend id', 'related operation id', 'id da transacao', 'id da operacao associada'],
+  position: ['position id', 'id da posicao'],
   status: ['status', 'estado'],
 };
 
@@ -176,12 +178,26 @@ export function xtbCashCsv(report: CashReport, fallbackCurrency?: string) {
   return {csv: ['referencia;data;tipo;moeda;valor', ...rows].join('\n'), lines: report.moves.map(row => row.line)};
 }
 
+function reconcileReversals(payments: Payment[], taxes: Charge[], reversals: Reversal[], accountCurrency?: string) {
+  for (const {kind, originalDate, ...reversal} of reversals) {
+    const originals = kind === 'tax' ? taxes : payments;
+    const matches = originals.flatMap((row, index) => row.symbol === reversal.symbol && row.position === reversal.position &&
+      row.date === originalDate && (row.currency ?? accountCurrency) === (reversal.currency ?? accountCurrency) &&
+      minor(row.amount) === minor(reversal.amount) ? [index] : []);
+    if (matches.length !== 1) {
+      throw new Error('Linha ' + reversal.line + ' da XTB · A correção não tem um lançamento original único no ficheiro. Exporta um período que inclua ' + originalDate + '.');
+    }
+    originals.splice(matches[0], 1);
+  }
+}
+
 export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
   const {rows, header, columns, accountCurrency} = cashSheet(sheets, ['type', 'symbol', 'time', 'reference', 'comment']);
   const trades: Trade[] = [];
   const payments: Payment[] = [];
   const commissions: Charge[] = [];
   const taxes: Charge[] = [];
+  const reversals: Reversal[] = [];
   const warnings: string[] = [];
   const references = new Set<string>();
   const sidesAtTime = new Map<string, Trade['side']>();
@@ -193,7 +209,7 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
     const dividend = dividendTypes.has(type);
     const tax = taxTypes.has(type);
     const tradeSpecific = tradeCommissionTypes.has(type);
-    const commission = tradeSpecific || type === 'commission' || type === 'comissao';
+    const commission = tradeSpecific || type === 'commission' || type === 'comissao' || type === 'sec fee';
     if ((!side && !dividend && !tax && !commission) || unsupported.test(normalized(row[columns.product]))) {
       ignored++;
       return;
@@ -212,25 +228,34 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
     }
     if (references.has(reference)) throw new Error(error + 'Referência de operação repetida.');
     references.add(reference);
-    const entry = {symbol, line, time, date: time.slice(0, 10), reference};
+    const position = String(row[columns.position] ?? '').trim() || undefined;
+    const entry = {symbol, line, time, date: time.slice(0, 10), reference, position};
+    const comment = String(row[columns.comment] ?? '').trim();
     if (!side) {
       const amount = decimal(row[columns.amount]);
       if (commission && amount && minor(amount) === 0n) return;
+      const currency = currencyCode(row[columns.currency]);
+      const originalDate = /^corr\s+\S+ .+\bfrom (\d{4}-\d{2}-\d{2})$/i.exec(comment)?.[1];
+      const reversed = amount && (dividend && minor(amount) < 0n || tax && minor(amount) > 0n);
+      if (reversed && originalDate && position && timestamp(originalDate) && originalDate <= entry.date) {
+        reversals.push({...entry, amount: amount.replace(/^-/, ''), currency, originalDate, kind: tax ? 'tax' : 'dividend'});
+        return;
+      }
       if (!amount || (dividend ? minor(amount) <= 0n : minor(amount) >= 0n)) {
         throw new Error(error + 'O montante de dividendo, retenção ou comissão não corresponde a um crédito ou débito válido.');
       }
-      const currency = currencyCode(row[columns.currency]);
       if (dividend) payments.push({...entry, amount, currency, taxes: []});
       else (tax ? taxes : commissions).push({...entry, amount: amount.slice(1), currency,
-        relatedReference: String(row[columns.relatedReference] ?? '').trim(), tradeSpecific});
+        relatedReference: String(row[columns.relatedReference] ?? '').trim(), tradeSpecific, saleFee: type === 'sec fee'});
       return;
     }
-    const fill = /^(OPEN|CLOSE)\s+(BUY|SELL)\s+(\d{1,16}(?:[.,]\d{1,8})?)(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*@\s*(\d{1,16}(?:[.,]\d{1,8})?)$/i
-      .exec(String(row[columns.comment] ?? '').trim());
+    const fill = /^(OPEN|CLOSE)\s+(BUY|SELL)\s+(?:([A-Z0-9^_.-]{1,80})\s+)?(\d{1,16}(?:[.,]\d{1,8})?)(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*@\s*(\d{1,16}(?:[.,]\d{1,8})?)$/i
+      .exec(comment);
+    if (fill?.[3] && fill[3].toUpperCase() !== symbol) throw new Error(error + 'O ticker do comentário difere do ticker da operação.');
     const direction = fill?.slice(1, 3).join(' ').toUpperCase();
     const consistent = side === 'BUY' ? direction === 'OPEN BUY' : direction === 'CLOSE BUY' || direction === 'CLOSE SELL';
-    const quantity = fill?.[3].replace(',', '.');
-    const price = fill?.[4].replace(',', '.');
+    const quantity = fill?.[4].replace(',', '.');
+    const price = fill?.[5].replace(',', '.');
     if (!consistent || !quantity || !price || minor(quantity) <= 0n || minor(price) <= 0n) {
       throw new Error(error + 'Falta a quantidade ou o preço de execução, ou a operação tem um formato inválido.');
     }
@@ -245,19 +270,26 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
     trades.push({...entry, side, quantity, price, fees: fee && minor(fee) !== 0n
       ? [{amount: fee.replace(/^-/, ''), currency: currencyCode(row[columns.commissionCurrency])}] : []});
   });
+  reconcileReversals(payments, taxes, reversals, accountCurrency);
+  if (reversals.length) warnings.push(`${reversals.length} correções da XTB reconciliadas com os lançamentos originais.`);
   if (!trades.length && !payments.length) throw new Error('O relatório da XTB não contém compras, vendas ou dividendos reconhecidos pelo Atlas.');
   if (trades.length > 1000 || payments.length > 1000) throw new Error('O lote pode conter até 1 000 linhas por tipo. Reduz o intervalo de datas do relatório.');
   const inlineFees = new Set(trades.filter(trade => trade.fees.length).map(trade => trade.reference));
   for (const charge of commissions) {
+    const priorDay = new Date(Date.parse(charge.date) - 86_400_000).toISOString().slice(0, 10);
     const matching = trades.filter(trade => trade.symbol === charge.symbol && (charge.relatedReference
-      ? trade.reference === charge.relatedReference : charge.tradeSpecific && trade.time === charge.time));
+      ? trade.reference === charge.relatedReference : charge.saleFee
+        ? Boolean(charge.position && trade.position === charge.position && trade.side === 'SELL' && trade.date === priorDay)
+        : charge.tradeSpecific && trade.time === charge.time));
     if (matching.length !== 1 || inlineFees.has(matching[0].reference)) {
       warnings.push('Linha ' + charge.line + ' da XTB · Comissão sem correspondência única ou já indicada na transação.');
     } else matching[0].fees.push(charge);
   }
   for (const tax of taxes) {
-    const matching = payments.filter(payment => payment.symbol === tax.symbol &&
-      (tax.relatedReference ? payment.reference === tax.relatedReference : payment.date === tax.date));
+    const candidates = payments.filter(payment => payment.symbol === tax.symbol && (tax.relatedReference
+      ? payment.reference === tax.relatedReference : payment.date === tax.date && (!tax.position || tax.position === payment.position)));
+    const sameTime = tax.relatedReference ? [] : candidates.filter(payment => payment.time === tax.time);
+    const matching = sameTime.length ? sameTime : candidates;
     if (matching.length > 1) throw new Error('Linha ' + tax.line + ' da XTB · A retenção corresponde a vários dividendos do mesmo dia.');
     if (matching.length === 1) matching[0].taxes.push(tax);
     else warnings.push('Linha ' + tax.line + ' da XTB · Retenção sem dividendo correspondente.');

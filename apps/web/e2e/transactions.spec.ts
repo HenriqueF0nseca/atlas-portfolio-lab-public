@@ -344,12 +344,12 @@ function demoXtbWorkbook(rows = [
     ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount', 'Product', 'Commission'],
     ['Stock sell', 'AMD.US', '2026-01-03 10:00:00', 'sale-test', 'CLOSE BUY 0.125/1 @ 224.75', '25', 'Stock'],
     ['Dividend', 'AMD.US', '2026-01-03 09:00:00', 'div-test', '', '2', 'Stock'],
-    ['Dividend tax', 'AMD.US', '2026-01-03 09:00:00', 'tax-test', '', '-0.3', 'Stock'],
-    ['Stock purchase', 'AMD.US', '2026-01-02 10:00:00', 'buy-test', 'OPEN BUY 0.25/1 @ 223.47', '-50', 'Stock', '-1'],
+    ['Withholding tax', 'AMD.US', '2026-01-03 09:00:00', 'tax-test', '', '-0.3', 'Stock'],
+    ['Stock purchase', 'AMD.US', '2026-01-02 10:00:00', 'buy-test', 'OPEN BUY AMD.US 0.25/1 @ 223.47', '-50', 'Stock', '-1'],
   ]) {
   const sheet = rows.map((row, index) => {
     const number = index + 1;
-    const cells = row.map((cell, column) => '<c r="' + 'ABCDEFGH'[column] + number +
+    const cells = row.map((cell, column) => '<c r="' + 'ABCDEFGHI'[column] + number +
       '" t="inlineStr"><is><t>' + cell + '</t></is></c>').join('');
     return '<row r="' + number + '">' + cells + '</row>';
   }).join('');
