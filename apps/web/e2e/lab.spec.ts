@@ -3,6 +3,8 @@ test('seed, honest outage and complete navigation', async ({page}) => {
   await page.goto('/portfolio');
   await expect(page.getByText('Compra fictícia inicial:', {exact: false})).toBeVisible();
   await expect(page.locator('.error[role=alert]')).toContainText('EODHD_API_KEY');
+  await page.getByRole('navigation', {name: 'Secções da carteira'})
+    .getByRole('link', {name: 'Transações', exact: true}).click();
   await page.getByRole('link', {name: 'Ver transações', exact: true}).click();
   await expect(page.getByText('Fictícia', {exact: true})).toBeVisible();
 
@@ -15,6 +17,10 @@ test('seed, honest outage and complete navigation', async ({page}) => {
 
   await page.keyboard.press('Control+k');
   await expect(page).toHaveURL(/search/);
+  await page.route('**/api/v1/instruments/search?*', route => route.fulfill({
+    status: 503,
+    json: {detail: 'Configure EODHD_API_KEY no servidor para obter dados reais.'},
+  }));
   await page.getByRole('textbox', {name: 'Pesquisar ativos'}).fill('External');
   await expect(page.locator('.error[role=alert]')).toContainText('EODHD_API_KEY');
   await page.goto('/instruments/AMD.US');

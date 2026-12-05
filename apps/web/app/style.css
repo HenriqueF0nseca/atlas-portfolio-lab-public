@@ -118,7 +118,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .atlas-header {min-height:56px;margin-bottom:18px;gap:8px}
   .atlas-header kbd {display:none}
   .atlas-mobile-menu {display:block}
-  .atlas-mobile-menu summary {display:flex;align-items:center;min-height:44px;margin:0;padding:0 8px;border:1px solid var(--border-strong);border-radius:6px;color:var(--text)}
+  .atlas-mobile-menu summary {display:flex;align-items:center;min-height:44px;margin:0;padding:0 11px;border:1px solid var(--border-strong);border-radius:999px;color:var(--text)}
   .atlas-mobile-menu[open] summary {color:var(--accent);border-color:var(--accent)}
   .atlas-mobile-menu .atlas-navigation {position:absolute;inset:100% auto auto 0;z-index:5;width:min(100%,260px);max-height:70vh;padding:8px;background:var(--sidebar);border:1px solid var(--border);border-radius:8px;gap:8px}
   .atlas-mobile-menu .atlas-nav-group a {display:flex;align-items:center;min-height:44px}
