@@ -213,6 +213,12 @@ test(`layouts handle dense positions and mixed currencies at ${width}px`, async 
   await expect(page.getByText('Avaliação com o último fecho disponível', {exact: true})).toBeVisible();
   await expect(page.locator('#resumo .chart')).toHaveCount(0);
   const sections = page.getByRole('navigation', {name: 'Secções da carteira'});
+  if (width <= 390) {
+    for (const link of await sections.getByRole('link').all()) {
+      await expect(link).toBeInViewport({ratio: 1});
+      expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+    }
+  }
   await noOverflow();
   await capture('carteira');
   await sections.getByRole('link', {name: 'Posições', exact: true}).click();

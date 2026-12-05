@@ -205,7 +205,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-close-note {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;padding:14px 0 3px;font-size:13px}
 .portfolio-close-note span {color:var(--text-muted);font-size:12px}
 .portfolio-intraday {width:100%;min-width:0}
-.portfolio-subnav {display:flex;gap:3px;overflow:auto;margin-top:12px;padding:3px 0 6px;border-bottom:1px solid var(--border)}
+.portfolio-subnav {display:flex;gap:3px;overflow:auto;margin-top:12px;padding:4px 0 6px;border-bottom:1px solid var(--border)}
 .portfolio-subnav a {display:flex;align-items:center;min-height:44px;padding:6px 11px;white-space:nowrap;font-size:13px;color:var(--text-muted);border-radius:999px;border:1px solid transparent}
 .portfolio-subnav a:hover,.portfolio-subnav a:focus-visible {color:var(--text-strong);background:var(--input)}
 .portfolio-subnav a[aria-current="page"] {color:var(--text-strong);border-color:var(--border-strong);background:var(--accent-surface);font-weight:650}
@@ -625,6 +625,11 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 @media (max-width:560px) {
   main:has(.portfolio-dashboard) .atlas-header {margin-bottom:8px}
   .portfolio-page-heading {gap:6px}
+  .portfolio-subnav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;overflow:visible}
+  .portfolio-subnav a {justify-content:center;min-height:48px;padding-inline:3px;white-space:normal;
+    text-align:center;font-size:12px;line-height:1.15;overflow-wrap:anywhere}
+  .portfolio-subnav .portfolio-related-start {margin-inline-start:0}
+  .portfolio-related-start::before {content:none}
   .portfolio-context {display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,.7fr) 44px;column-gap:8px}
   .portfolio-context > label:first-child {width:auto}
   .portfolio-add-account summary {display:grid;place-items:center;min-height:44px;padding:0;border:1px solid var(--border-strong);border-radius:999px;font-size:20px}
