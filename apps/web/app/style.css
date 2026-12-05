@@ -65,7 +65,7 @@ p {color:var(--text-muted);line-height:1.7}
 .error {border:1px solid var(--warning-border);border-radius:7px;background:var(--warning-surface);color:var(--warning-text);padding:18px;margin:20px 0;line-height:1.6}
 input,select,textarea,button,.button {font:inherit;border:1px solid var(--border-strong);border-radius:6px;background:var(--input);color:var(--text);padding:12px;max-width:100%}
 input,textarea {width:100%;min-width:0}
-button,.button {cursor:pointer}
+button,.button {cursor:pointer;border-radius:999px}
 button:not(:disabled):hover,.button:hover {border-color:var(--accent)}
 button:disabled {opacity:.65;cursor:default}
 form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
@@ -136,7 +136,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-dashboard button {border:0;background:transparent;color:var(--text-muted);padding:7px 12px;white-space:nowrap;font-size:13px}
 .portfolio-dashboard button[aria-pressed=true],.portfolio-dashboard button:hover {background:var(--hover);color:var(--text-strong)}
 .portfolio-section-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.portfolio-action {background:var(--text-strong);color:var(--action-text);border-radius:5px;padding:5px 9px;font-size:12px;font-weight:700}
+.portfolio-action {background:var(--text-strong);color:var(--action-text);border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700}
 .portfolio-action:hover {background:var(--action);color:var(--action-text)}
 .portfolio-dashboard td,.portfolio-dashboard th {border-color:var(--border);padding:12px 4px}
 .portfolio-dashboard td:last-child,.portfolio-dashboard th:last-child {text-align:right}
@@ -181,7 +181,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-chart-toolbar {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 14px;margin-top:16px;padding:8px 0;border-block:1px solid var(--border)}
 .portfolio-chart-periods {grid-column:1/-1}
 .portfolio-chart-toolbar button {min-height:36px;padding-inline:9px}
-.portfolio-chart-toolbar button[aria-pressed="true"] {color:var(--text-strong);background:var(--accent-surface);box-shadow:inset 0 -2px var(--accent)}
+.portfolio-chart-toolbar button[aria-pressed="true"] {color:var(--text-strong);background:var(--accent-surface);box-shadow:inset 0 0 0 1px var(--border-strong)}
 .portfolio-chart-toolbar > .portfolio-reference > button {border:1px solid var(--border-strong);color:var(--text)}
 .portfolio-source {margin:9px 0 0;padding-top:9px;border-top:1px solid var(--border);font-size:12px}
 .portfolio-chart-coverage {margin:8px 0 0;color:var(--text-muted);font-size:12px}
@@ -205,11 +205,16 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-close-note {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;padding:14px 0 3px;font-size:13px}
 .portfolio-close-note span {color:var(--text-muted);font-size:12px}
 .portfolio-intraday {width:100%;min-width:0}
-.portfolio-subnav {display:flex;gap:3px;overflow:auto;margin-top:12px;border-bottom:1px solid var(--border)}
-.portfolio-subnav a {display:flex;align-items:center;min-height:44px;padding:6px 11px;white-space:nowrap;font-size:13px;color:var(--text-muted);border-radius:0;border-bottom:2px solid transparent}
-.portfolio-subnav a:hover,.portfolio-subnav a:focus-visible {color:var(--text-strong);border-bottom-color:var(--accent);background:var(--input)}
-.portfolio-subnav a[aria-current="page"] {color:var(--text-strong);border-bottom-color:var(--accent);background:var(--accent-surface);font-weight:650}
-.portfolio-subnav .portfolio-related-start {margin-inline-start:8px;border-inline-start:1px solid var(--border)}
+.portfolio-subnav {display:flex;gap:3px;overflow:auto;margin-top:12px;padding:3px 0 6px;border-bottom:1px solid var(--border)}
+.portfolio-subnav a {display:flex;align-items:center;min-height:44px;padding:6px 11px;white-space:nowrap;font-size:13px;color:var(--text-muted);border-radius:999px;border:1px solid transparent}
+.portfolio-subnav a:hover,.portfolio-subnav a:focus-visible {color:var(--text-strong);background:var(--input)}
+.portfolio-subnav a[aria-current="page"] {color:var(--text-strong);border-color:var(--border-strong);background:var(--accent-surface);font-weight:650}
+.portfolio-subnav .portfolio-related-start {position:relative;margin-inline-start:10px}
+.portfolio-related-start::before {content:"";position:absolute;inset-inline-start:-7px;top:30%;height:40%;border-inline-start:1px solid var(--border)}
+@media (forced-colors:active) {
+  .portfolio-subnav a[aria-current="page"] {border-color:Highlight}
+  .portfolio-chart-toolbar button[aria-pressed="true"] {outline:1px solid Highlight;outline-offset:-3px}
+}
 .portfolio-dashboard section[id] {scroll-margin-top:70px}
 @media (min-width:1200px) {
   .portfolio-page-heading {grid-template-columns:minmax(0,1fr) min(48%,460px);align-items:end;column-gap:24px}
@@ -622,7 +627,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .portfolio-page-heading {gap:6px}
   .portfolio-context {display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,.7fr) 44px;column-gap:8px}
   .portfolio-context > label:first-child {width:auto}
-  .portfolio-add-account summary {display:grid;place-items:center;min-height:44px;padding:0;border:1px solid var(--border-strong);border-radius:6px;font-size:20px}
+  .portfolio-add-account summary {display:grid;place-items:center;min-height:44px;padding:0;border:1px solid var(--border-strong);border-radius:999px;font-size:20px}
   .portfolio-add-account summary span {display:none}
   .portfolio-add-account[open] {grid-column:1/-1}
   .portfolio-add-account[open] summary {width:44px}
