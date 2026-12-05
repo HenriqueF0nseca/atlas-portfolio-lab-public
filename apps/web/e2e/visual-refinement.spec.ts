@@ -212,13 +212,18 @@ test(`layouts handle dense positions and mixed currencies at ${width}px`, async 
   await page.goto('/portfolio?account=demo');
   await expect(page.getByText('Avaliação com o último fecho disponível', {exact: true})).toBeVisible();
   await expect(page.locator('#resumo .chart')).toHaveCount(0);
+  const sections = page.getByRole('navigation', {name: 'Secções da carteira'});
+  await noOverflow();
+  await capture('carteira');
+  await sections.getByRole('link', {name: 'Posições', exact: true}).click();
   await expect(page.getByText(assets[0].name, {exact: true})).toBeVisible();
   await expect(page.locator('#posicoes tbody tr')).toHaveCount(assets.length);
   if (width === 390) {
     await expect(page.locator('#posicoes tbody tr').first()).toBeInViewport({ratio: 0.5});
   }
   await noOverflow();
-  await capture('carteira');
+  await capture('posicoes');
+  await sections.getByRole('link', {name: 'Resumo', exact: true}).click();
   await page.getByRole('button', {name: 'Máximo', exact: true}).click();
   await expect(page.locator('#resumo .chart')).toBeVisible();
   const account = page.getByRole('combobox', {name: 'Conta', exact: true});
@@ -272,14 +277,14 @@ test(`layouts handle dense positions and mixed currencies at ${width}px`, async 
   await expect(page.locator('.dividend-totals, .dividend-month-grid')).toHaveCount(0);
   await capture('dividendos-sem-eventos');
 
-  await page.goto('/portfolio?account=empty');
+  await page.goto('/portfolio?account=empty&secao=posicoes');
   await expect(page.getByText('Sem posições abertas.')).toBeVisible();
   await noOverflow();
   await capture('carteira-vazia');
 
   if (width === 320) {
     await page.setViewportSize({width: 640, height: 900});
-    await page.goto('/portfolio?account=demo');
+    await page.goto('/portfolio?account=demo&secao=posicoes');
     await page.addStyleTag({content: 'html { zoom: 2; }'});
     const positions = page.locator('#posicoes');
     await expect(positions.locator('tbody tr')).toHaveCount(assets.length);

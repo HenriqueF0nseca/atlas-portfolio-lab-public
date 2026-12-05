@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import {Fragment, useEffect, useState, type ReactNode} from 'react';
+import {Fragment, useEffect, useState} from 'react';
 import {allocationGroups} from './allocation';
 import {api} from './api';
 import {portfolioLink} from './portfolioLinks';
@@ -10,10 +10,10 @@ import type {DashboardCard} from './DashboardCardSettings';
 const percent = new Intl.NumberFormat('pt-PT', {style: 'percent', maximumFractionDigits: 2});
 type Payments = {totals?: Record<string, string>};
 
-export default function PortfolioOverviewCards({account, currency, hidden, values, performance, loading, failed, refresh, cards, panels}: {
+export default function PortfolioOverviewCards({account, currency, hidden, values, performance, loading, failed, refresh, cards, links}: {
   account: string; currency: string; hidden: boolean; values?: Record<string, string>;
   performance?: string | null; loading: boolean; failed: boolean; refresh: number; cards: DashboardCard[];
-  panels: Record<'positions' | 'sales' | 'transactions', ReactNode>;
+  links: Record<'positions' | 'sales' | 'transactions', string>;
 }) {
   const year = new Date().getFullYear();
   const showDividends = cards.includes('dividends');
@@ -35,7 +35,18 @@ export default function PortfolioOverviewCards({account, currency, hidden, value
   const missing = loading ? 'A obter avaliação…' : failed ? 'Avaliação indisponível.' : undefined;
 
   const content = {
-    ...panels,
+    positions: <section className="panel overview-card">
+      <h2>Posições</h2>
+      <Link href={links.positions + '#posicoes'}>Ver posições abertas ›</Link>
+    </section>,
+    sales: <section className="panel overview-card">
+      <h2>Vendas</h2>
+      <Link href={links.sales + '#vendas'}>Ver posições fechadas ›</Link>
+    </section>,
+    transactions: <section className="panel overview-card">
+      <h2>Transações</h2>
+      <Link href={links.transactions + '#transacoes'}>Ver histórico ›</Link>
+    </section>,
     allocation: <section key="allocation" id="atribuicao" className="panel overview-card">
       <h2>Atribuição</h2>
       {leader && total > 0 ? <>

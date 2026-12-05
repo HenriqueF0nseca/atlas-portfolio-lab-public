@@ -208,6 +208,8 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-subnav {display:flex;gap:3px;overflow:auto;margin-top:12px;border-bottom:1px solid var(--border)}
 .portfolio-subnav a {display:flex;align-items:center;min-height:44px;padding:6px 11px;white-space:nowrap;font-size:13px;color:var(--text-muted);border-radius:0;border-bottom:2px solid transparent}
 .portfolio-subnav a:hover,.portfolio-subnav a:focus-visible {color:var(--text-strong);border-bottom-color:var(--accent);background:var(--input)}
+.portfolio-subnav a[aria-current="page"] {color:var(--text-strong);border-bottom-color:var(--accent);background:var(--accent-surface);font-weight:650}
+.portfolio-subnav .portfolio-related-start {margin-inline-start:8px;border-inline-start:1px solid var(--border)}
 .portfolio-dashboard section[id] {scroll-margin-top:70px}
 @media (min-width:1200px) {
   .portfolio-page-heading {grid-template-columns:minmax(0,1fr) min(48%,460px);align-items:end;column-gap:24px}

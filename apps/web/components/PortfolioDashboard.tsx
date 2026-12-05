@@ -47,6 +47,14 @@ const valuationDate = new Intl.DateTimeFormat('pt-PT', {dateStyle: 'medium', tim
 const coverageDate = new Intl.DateTimeFormat('pt-PT', {day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC'});
 const priceRefreshDate = new Intl.DateTimeFormat('pt-PT', {dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Lisbon'});
 const weightFormat = new Intl.NumberFormat('pt-PT', {style: 'percent', maximumFractionDigits: 2});
+const portfolioSections = [
+  ['resumo', 'Resumo'], ['posicoes', 'Posições'], ['vendas', 'Vendas'], ['transacoes', 'Transações'],
+] as const;
+type PortfolioSection = typeof portfolioSections[number][0];
+
+function portfolioSection(value: string | null) {
+  return portfolioSections.find(([id]) => id === value)?.[0];
+}
 
 export default function PortfolioDashboard({initialAccount, initialCurrency = 'USD'}: {
   initialAccount?: string; initialCurrency?: string;
@@ -61,6 +69,25 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
   const {hidden: privateView, setHidden: setPrivateView} = usePortfolioPrivacy();
   const dashboardCards = useDashboardCards();
   const {query, update} = usePageQuery();
+  const [legacySection, setLegacySection] = useState<PortfolioSection>();
+  const section = portfolioSection(query.get('secao')) ?? legacySection ?? 'resumo';
+  const sectionHref = (id: PortfolioSection) => {
+    const params = new URLSearchParams(query.toString());
+    if (id === 'resumo') params.delete('secao');
+    else params.set('secao', id);
+    const suffix = params.toString();
+    return suffix ? '/portfolio?' + suffix : '/portfolio';
+  };
+  useEffect(() => {
+    const readLegacySection = () => setLegacySection(portfolioSection(window.location.hash.slice(1)));
+    readLegacySection();
+    window.addEventListener('hashchange', readLegacySection);
+    window.addEventListener('popstate', readLegacySection);
+    return () => {
+      window.removeEventListener('hashchange', readLegacySection);
+      window.removeEventListener('popstate', readLegacySection);
+    };
+  }, []);
   const requestedPeriod = query.get('periodo');
   const period = requestedPeriod === 'max' ? 'Máximo' : portfolioPeriods.find(value => value === requestedPeriod) ?? '1D';
   const view = query.get('vista');
@@ -253,19 +280,21 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
       {accountError && <p role="alert">{accountError}</p>}
     </header>
     <nav className="portfolio-subnav" aria-label="Secções da carteira">
-      <a href="#resumo">Resumo</a>
-      {dashboardCards.cards.includes('positions') && <a href="#posicoes">Posições</a>}
-      {dashboardCards.cards.includes('sales') && <a href="#vendas">Vendas</a>}
-      {dashboardCards.cards.includes('allocation') ? <a href="#atribuicao">Atribuição</a> :
-        <Link href={portfolioLink('/analysis', account, currency)}>Atribuição</Link>}
-      {dashboardCards.cards.includes('dividends') ? <a href="#dividendos">Dividendos</a> :
-        <Link href={portfolioLink('/dividends', account, currency)}>Dividendos</Link>}
-      {dashboardCards.cards.includes('transactions') ? <a href="#transacoes">Transações</a> :
-        <Link href={portfolioLink('/transactions', account, currency)}>Transações</Link>}
-      {dashboardCards.cards.includes('performance') ? <a href="#desempenho">Desempenho</a> :
-        <Link href={portfolioLink('/performance', account, currency)}>Desempenho</Link>}
+      {portfolioSections.map(([id, label]) => <a key={id} href={sectionHref(id)}
+        aria-current={section === id ? 'page' : undefined} onClick={event => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          if (section !== id) {
+            setLegacySection(undefined);
+            window.history.pushState(null, '', event.currentTarget.href);
+          }
+        }}>{label}</a>)}
+      <Link className="portfolio-related-start" href={portfolioLink('/analysis', account, currency)}>Atribuição</Link>
+      <Link href={portfolioLink('/dividends', account, currency)}>Dividendos</Link>
+      <Link href={portfolioLink('/performance', account, currency)}>Desempenho</Link>
       <Link href={portfolioLink('/movements', account, currency)}>Movimentos de caixa</Link>
     </nav>
+    <div hidden={section !== 'resumo'}>
     <section className={'panel portfolio-summary' + (lastCloseOnly && !comparing ? ' portfolio-summary-compact' : '')} id="resumo">
       <div className="portfolio-summary-metrics">
         <div className="portfolio-headline">
@@ -354,17 +383,20 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
     </section>
     <PortfolioOverviewCards key={'overview:' + account} account={account} currency={currency} hidden={privateView}
       values={history?.positions} performance={history?.end_of_day_twr} loading={!history && !historyError}
-      failed={Boolean(historyError)} refresh={refresh} cards={dashboardCards.cards} panels={{
-        positions: <PortfolioPositions positions={positions} values={history?.positions} valuations={history?.position_valuations}
-          account={account} accounts={accounts} currency={currency} hidden={privateView} error={positionsError} refresh={refresh}/>,
-        sales: <PortfolioClosedPositions positions={positions} account={account} currency={currency} error={positionsError}/>,
-        transactions: <PortfolioLedger account={account} currency={currency} hidden={privateView} refresh={refresh}/>,
+      failed={Boolean(historyError)} refresh={refresh} cards={dashboardCards.cards} links={{
+        positions: sectionHref('posicoes'), sales: sectionHref('vendas'), transactions: sectionHref('transacoes'),
       }}/>
     <DashboardCardSettings {...dashboardCards}/>
     {latest && <PortfolioWealth account={account} asOf={latest.date} value={latest.value}
       currency={currency} hidden={privateView} refresh={refresh}/>}
     {(account === 'demo' || account === 'aggregated') && accounts.some(item => item.id === 'demo') &&
       <p className="muted">Compra fictícia inicial: 1 AMD · 02/01/2026 · 223,47 USD.</p>}
+    </div>
+    {section === 'posicoes' && <PortfolioPositions positions={positions} values={history?.positions}
+      valuations={history?.position_valuations} account={account} accounts={accounts} currency={currency}
+      hidden={privateView} error={positionsError} refresh={refresh}/>}
+    {section === 'vendas' && <PortfolioClosedPositions positions={positions} account={account} currency={currency} error={positionsError}/>}
+    {section === 'transacoes' && <PortfolioLedger account={account} currency={currency} hidden={privateView} refresh={refresh}/>}
   </div>;
 }
 

@@ -92,6 +92,39 @@ test('keeps the chosen date when entering and leaving a comparison with gaps', a
   await expect(page.getByRole('status', {name: 'Observação selecionada'})).toContainText('150,00');
 });
 
+test('portfolio sections keep context and work with browser history', async ({page}) => {
+  await page.route('**/api/v1/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v1/portfolios') return route.fulfill({json: [{id: 'demo', name: 'Demonstração'}]});
+    if (path.endsWith('/positions')) return route.fulfill({json: {}});
+    return route.fulfill({json: {data: [], source: 'FIXTURE'}});
+  });
+  await page.goto('/portfolio?account=demo&currency=EUR&periodo=1M');
+  const sections = page.getByRole('navigation', {name: 'Secções da carteira'});
+  const summary = sections.getByRole('link', {name: 'Resumo', exact: true});
+  const positions = sections.getByRole('link', {name: 'Posições', exact: true});
+  const transactions = sections.getByRole('link', {name: 'Transações', exact: true});
+  await expect(summary).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#posicoes')).toHaveCount(0);
+  await positions.press('Enter');
+  await expect(positions).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#posicoes')).toBeVisible();
+  await expect(page.locator('#resumo')).toBeHidden();
+  await expect(page.locator('#transacoes')).toHaveCount(0);
+  await transactions.click();
+  await expect(page.locator('#transacoes')).toBeVisible();
+  await expect(page).toHaveURL(/account=demo&currency=EUR&periodo=1M&secao=transacoes/);
+  await page.goBack();
+  await expect(page).toHaveURL(/secao=posicoes/);
+  await expect(page.locator('#posicoes')).toBeVisible();
+  await page.goForward();
+  await expect(transactions).toHaveAttribute('aria-current', 'page');
+  await page.reload();
+  await expect(transactions).toHaveAttribute('aria-current', 'page');
+  await page.goto('/portfolio?account=demo#vendas');
+  await expect(page.locator('#vendas')).toBeVisible();
+});
+
 test('dashboard cards can be hidden, moved and restored after reloading', async ({page}) => {
   const defaults = ['positions', 'sales', 'allocation', 'dividends', 'performance', 'transactions'];
   let saved = [...defaults];
@@ -110,6 +143,8 @@ test('dashboard cards can be hidden, moved and restored after reloading', async 
   await page.getByRole('button', {name: 'Guardar resumo', exact: true}).click();
   const titles = page.locator('.portfolio-overview-cards > section > h2, .portfolio-overview-cards > section > .portfolio-section-heading > h2');
   await expect(titles).toHaveText(['Posições', 'Desempenho', 'Transações', 'Atribuição']);
+  await expect(page.getByRole('navigation', {name: 'Secções da carteira'})
+    .getByRole('link', {name: 'Vendas', exact: true})).toBeVisible();
   await page.reload();
   await expect(titles).toHaveText(['Posições', 'Desempenho', 'Transações', 'Atribuição']);
   await page.getByText('Personalizar resumo', {exact: true}).click();

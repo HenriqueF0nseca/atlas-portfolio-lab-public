@@ -21,7 +21,7 @@ test('open positions refresh independent quotes without changing closing valuati
       refresh_after_seconds: id === 'FIRST.US' ? 60 : 300,
       data: [{price: id === 'FIRST.US' ? latest : '45', as_of: '2026-03-02T15:10:00+00:00'}]}});
   });
-  await page.goto('/portfolio?account=demo');
+  await page.goto('/portfolio?account=demo&secao=posicoes');
   const positions = page.locator('#posicoes');
   const first = positions.getByRole('row', {name: /FIRST.US/});
   const second = positions.getByRole('row', {name: /SECOND.XETRA/});
@@ -72,9 +72,12 @@ test('portfolio filters chart observations by period and hides private values', 
   await page.getByRole('button', {name: 'Ocultar valores'}).click();
   await expect(page.getByRole('img', {name: /Histórico em USD/})).toHaveCount(0);
   await expect(page.getByText('Ver observações', {exact: true})).toHaveCount(0);
+  const sections = page.getByRole('navigation', {name: 'Secções da carteira'});
+  await sections.getByRole('link', {name: 'Posições', exact: true}).click();
   await expect(page.getByRole('link', {name: /Advanced Micro Devices AMD.US/})).toBeVisible();
   await page.getByRole('combobox', {name: 'Conta', exact: true}).selectOption('demo');
   await expect(page.getByRole('button', {name: 'Ocultar valores'})).toHaveAttribute('aria-pressed', 'true');
+  await sections.getByRole('link', {name: 'Transações', exact: true}).click();
   await page.getByRole('link', {name: 'Ver transações', exact: true}).click();
   await expect(page).toHaveURL(/\/transactions/);
   await expect(page.getByRole('button', {name: 'Mostrar valores'})).toBeVisible();
@@ -82,7 +85,7 @@ test('portfolio filters chart observations by period and hides private values', 
   await expect(page.getByRole('button', {name: 'Ocultar valores'})).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('positions separate open and closed assets and come before the summary cards', async ({page}) => {
+test('portfolio sections separate open positions, sales and summary cards', async ({page}) => {
   await page.route('**/api/v1/portfolios/demo/positions', route => route.fulfill({json: {
     'TEST.US': {quantity: '1.25', cost: '140', average_cost: '112', currency: 'USD'},
     'CLOSED.US': {quantity: '0', cost: '0', currency: 'USD'},
@@ -96,7 +99,7 @@ test('positions separate open and closed assets and come before the summary card
       local_value: '200', local_currency: 'USD', value: '200', currency: 'USD', fx: null}},
   }}));
   await page.route('**/api/v1/portfolios/demo/dividend-payments?*', route => route.fulfill({json: {totals: {USD: '2.50', EUR: '1.25'}}}));
-  await page.goto('/portfolio?account=demo');
+  await page.goto('/portfolio?account=demo&secao=posicoes');
 
   const positions = page.locator('#posicoes');
   await expect(positions.getByRole('button', {name: /Ganho não realizado/})).toBeVisible();
@@ -117,12 +120,15 @@ test('positions separate open and closed assets and come before the summary card
     await expect(open.getByRole('cell', {name: /112,00/})).toBeVisible();
   }
   const sales = page.locator('#vendas');
+  const sections = page.getByRole('navigation', {name: 'Secções da carteira'});
+  await sections.getByRole('link', {name: 'Vendas', exact: true}).click();
   await sales.getByText(/Posições fechadas/).click();
   await expect(sales.getByRole('link', {name: /Ativo fechado de teste CLOSED.US/})).toHaveAttribute('href', '/instruments/CLOSED.US?account=demo&currency=USD');
   await expect(sales.getByRole('link', {name: 'Ver vendas de CLOSED.US'}))
     .toHaveAttribute('href', '/transactions?account=demo&q=CLOSED.US&side=SELL&vendas=1#vendas');
 
-  await expect(page.locator('.portfolio-overview-cards > #posicoes')).toBeVisible();
+  await sections.getByRole('link', {name: 'Resumo', exact: true}).click();
+  await expect(page.locator('.portfolio-overview-cards').getByRole('link', {name: /Ver posições abertas/})).toBeVisible();
   await expect(page.locator('#atribuicao').getByText(/100\s*%/)).toBeVisible();
   await expect(page.locator('#dividendos').getByRole('listitem')).toHaveCount(2);
   await expect(page.locator('#desempenho').getByText(/15\s*%/)).toBeVisible();
@@ -131,6 +137,8 @@ test('positions separate open and closed assets and come before the summary card
     .toHaveAttribute('href', '/analysis?account=demo');
   await page.getByRole('button', {name: 'Ocultar valores'}).click();
   await expect(page.locator('#desempenho').getByText(/15\s*%/)).toHaveCount(0);
+  await sections.getByRole('link', {name: 'Posições', exact: true}).click();
+  await expect(open).toBeVisible();
   await expect(open.getByText(/160,00.*por unidade|\+42,86/)).toHaveCount(0);
 });
 
@@ -146,7 +154,7 @@ test('aggregate trade entry offers a real account for a guest without a demo', a
     expect(route.request().postDataJSON()).toMatchObject({instrument_id: 'TEST.US', quantity: '2', price: '10'});
     return route.fulfill({status: 201, json: {id: 'trade-test'}});
   });
-  await page.goto('/portfolio');
+  await page.goto('/portfolio?secao=posicoes');
   await expect(page.getByRole('combobox', {name: 'Conta', exact: true}).getByRole('option', {name: 'Carteira'})).toBeAttached();
   await expect(page.getByText(/Compra fictícia inicial/)).toHaveCount(0);
   await page.locator('#posicoes').getByRole('link', {name: /Adicionar transação/}).click();
@@ -178,7 +186,7 @@ test('remaining lots disclose proportional cost and hide values with the portfol
       instrument_id: 'TEST.US', purchase_date: '2026-01-02', quantity: '0.5', cost: '51', fees: '1', currency: 'USD'}]}});
     return route.fulfill({json: {data: [], next_cursor: null}});
   });
-  await page.goto('/portfolio?account=demo');
+  await page.goto('/portfolio?account=demo&secao=posicoes');
   const details = page.locator('details').filter({has: page.getByText('Lotes de compra em aberto', {exact: true})});
   await details.getByText('Lotes de compra em aberto').press('Enter');
   await expect(details.getByText(/custo médio ponderado/)).toBeVisible();
@@ -212,6 +220,7 @@ test('positions show the applied daily price and dated exchange rate', async ({p
   await expect(priceSummary.getByRole('listitem')).toContainText('AMD.US');
   await expect(priceSummary.locator('time[datetime="2026-01-02"]')).toBeVisible();
   await expect(priceSummary.getByText('21:00', {exact: true})).toBeVisible();
+  await page.getByRole('navigation', {name: 'Secções da carteira'}).getByRole('link', {name: 'Posições', exact: true}).click();
   await page.getByLabel('Avaliação de AMD.US').click();
   const detail = page.locator('.position-valuation-details');
   await expect(detail.getByText('Valor em USD')).toBeVisible();

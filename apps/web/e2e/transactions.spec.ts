@@ -138,7 +138,7 @@ test('the portfolio asks for ten rows and only submits the settled ticker search
     if (filters.has('q')) queries.push(filters.get('q')!);
     return route.fulfill({json: {data: [], next_cursor: null}});
   });
-  await page.goto('/portfolio?account=demo');
+  await page.goto('/portfolio?account=demo&secao=transacoes');
   const preview = page.locator('#transacoes');
   await expect(preview.getByText('Sem transações para estes filtros.')).toBeVisible();
   await preview.getByRole('textbox', {name: 'Pesquisar transações por ativo'}).pressSequentially('AMD');
