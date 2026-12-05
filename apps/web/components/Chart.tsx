@@ -40,7 +40,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     const {color: themeColor, axisLabel, splitLine, tooltip} = chartTheme(node);
     const compact = variant === 'portfolio';
     const showZero = !compact && currency === '%';
-    const color = themeColor(compact ? (direction < 0 ? '--negative' : direction > 0 ? '--positive' : '--accent') : '--accent');
+    const color = themeColor('--accent');
     const points: [number, number | null][] = [];
     for (const point of visible) {
       const previous = points.at(-1)?.[0];
@@ -81,7 +81,11 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
         max: showZero ? ({min, max}: {min: number; max: number}) => min === 0 && max === 0 ? 1 : Math.max(max, 0) : undefined,
         axisLabel: {...axisLabel, formatter: (value: number) => chartAmount(value, currency === '%' ? '%' : undefined)}, splitLine},
       series: [{name: currency, type: 'line', showSymbol: visible.length === 1, smooth: false, connectNulls: false,
-        data: points, lineStyle: {color, width: 2}, itemStyle: {color},
+        data: points, lineStyle: {color, width: compact ? 2.5 : 2}, itemStyle: {color},
+        areaStyle: compact && visible.length > 1 ? {opacity: 0.18, color: {
+          type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+          colorStops: [{offset: 0, color}, {offset: 1, color: 'transparent'}],
+        }} : undefined,
         markLine: showZero || annotations.length ? {silent: true, symbol: 'none', label: {show: false},
           lineStyle: {color: themeColor('--text-muted'), opacity: 0.75},
           data: [...(showZero ? [{yAxis: 0, lineStyle: {type: 'solid'}}] : []),
@@ -98,7 +102,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(node);
     return () => {observer.disconnect(); chart.dispose();};
-  }, [visible, currency, variant, intraday, direction, markDailyGaps, missingDates, markers, first, last, range, setStamp]);
+  }, [visible, currency, variant, intraday, markDailyGaps, missingDates, markers, first, last, range, setStamp]);
 
   function changeZoom(action: 'in' | 'out' | 'left' | 'right' | 'reset') {
     if (!zoomEnabled) return;

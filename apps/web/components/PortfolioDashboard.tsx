@@ -229,27 +229,29 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
   }
 
   return <div className="portfolio-dashboard">
-    <div className="portfolio-toolbar">
-      <h1>Carteira</h1>
-      <button type="button" className="portfolio-refresh" onClick={reload}>Atualizar</button>
-      <button type="button" className="portfolio-private" aria-pressed={privateView} onClick={() => setPrivateView(!privateView)}>Ocultar valores</button>
-    </div>
-    <div className="portfolio-context">
-      <AccountSelect value={account} accounts={accounts} onChange={selectAccount}/>
-      <label>Moeda de avaliação
-        <select value={currency} onChange={event => selectCurrency(event.target.value)}>
-          {displayCurrencies.map(unit => <option key={unit}>{unit}</option>)}
-        </select>
-      </label>
-      <details className="portfolio-add-account">
-        <summary aria-label="Criar conta" title="Criar conta">＋<span> Conta</span></summary>
-        <form onSubmit={createAccount}>
-          <label>Nome da conta<input value={accountName} onChange={event => setAccountName(event.target.value)} required maxLength={80}/></label>
-          <button disabled={creating || !accountName.trim()}>Criar conta</button>
-        </form>
-      </details>
-    </div>
-    {accountError && <p role="alert">{accountError}</p>}
+    <header className="portfolio-page-heading">
+      <div className="portfolio-toolbar">
+        <h1>Carteira</h1>
+        <button type="button" className="portfolio-refresh" onClick={reload}>Atualizar</button>
+        <button type="button" className="portfolio-private" aria-pressed={privateView} onClick={() => setPrivateView(!privateView)}>Ocultar valores</button>
+      </div>
+      <div className="portfolio-context">
+        <AccountSelect value={account} accounts={accounts} onChange={selectAccount}/>
+        <label>Moeda de avaliação
+          <select value={currency} onChange={event => selectCurrency(event.target.value)}>
+            {displayCurrencies.map(unit => <option key={unit}>{unit}</option>)}
+          </select>
+        </label>
+        <details className="portfolio-add-account">
+          <summary aria-label="Criar conta" title="Criar conta">＋<span> Conta</span></summary>
+          <form onSubmit={createAccount}>
+            <label>Nome da conta<input value={accountName} onChange={event => setAccountName(event.target.value)} required maxLength={80}/></label>
+            <button disabled={creating || !accountName.trim()}>Criar conta</button>
+          </form>
+        </details>
+      </div>
+      {accountError && <p role="alert">{accountError}</p>}
+    </header>
     <nav className="portfolio-subnav" aria-label="Secções da carteira">
       <a href="#resumo">Resumo</a>
       {dashboardCards.cards.includes('positions') && <a href="#posicoes">Posições</a>}
@@ -266,7 +268,7 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
     </nav>
     <section className={'panel portfolio-summary' + (lastCloseOnly && !comparing ? ' portfolio-summary-compact' : '')} id="resumo">
       <div className="portfolio-summary-metrics">
-        <div>
+        <div className="portfolio-headline">
           <h2>Valor total das posições{selectedValue && <> · <time dateTime={selectedValue.date}>
             {coverageDate.format(Date.parse(selectedValue.date))}</time></>}</h2>
           <p className="portfolio-value">{privateView ? '••••' : headlineValue ? money(headlineValue.value, currency) : '—'}</p>
@@ -323,7 +325,7 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
           rows={chartRows} field="value" currency={chartMode === 'value' ? currency : '%'} variant="portfolio" selection={dateSelection} zoomable/> :
           <ViewState kind="empty" title={chartMode === 'value' ? 'Sem avaliações no período.' : 'Sem série de desempenho no período.'}/>}
       </div>}
-      {history && <p className="muted">
+      {history && <p className="muted portfolio-source">
         {history.source}
         {latest?.forward_filled && !lastCloseOnly && ' · Avaliação com o último fecho disponível'}
         {!latest && stale && ' · Cache desatualizada'}
