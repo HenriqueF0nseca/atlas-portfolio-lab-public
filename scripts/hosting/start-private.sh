@@ -18,13 +18,13 @@ env PORT=8000 ATLAS_API_LOOPBACK=1 \
 api_pid=$!
 
 cd /atlas/web
-env -u DATABASE_URL -u EODHD_API_KEY -u TWELVEDATA_API_KEY \
+env -u DATABASE_URL -u EODHD_API_KEY -u TWELVEDATA_API_KEY -u ATLAS_GOOGLE_CLIENT_SECRET \
     API_URL=http://127.0.0.1:8000 NODE_OPTIONS=--max-old-space-size=240 \
     node preview-server.mjs &
 web_pid=$!
 verify_pid=
 if [[ "${ATLAS_VERIFY_STARTUP:-0}" == '1' ]]; then
-    env -u DATABASE_URL -u EODHD_API_KEY -u TWELVEDATA_API_KEY \
+    env -u DATABASE_URL -u EODHD_API_KEY -u TWELVEDATA_API_KEY -u ATLAS_GOOGLE_CLIENT_SECRET \
         ATLAS_VERIFY_EODHD="${EODHD_API_KEY:+1}" node /atlas/verify-private.mjs &
     verify_pid=$!
 fi

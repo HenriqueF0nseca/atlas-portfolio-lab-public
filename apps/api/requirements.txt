@@ -5,3 +5,4 @@ psycopg[binary]==3.2.6
 httpx==0.28.1
 pytest==8.3.5
 alembic==1.15.2
+google-auth[requests,cryptography]==2.63.3

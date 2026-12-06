@@ -65,6 +65,9 @@ test('public signup redirects anonymous browsers, keeps the API private and forw
   assert.equal((await fetch(base + '/atlas-192.png/extra', {redirect:'manual'})).status, 303);
   assert.equal((await fetch(base + '/registar',{method:'POST',headers:{Origin:'https://unrelated.example'}})).status,403);
   assert.deepEqual(await (await fetch(base + '/registar')).json(), {path:'/registar'});
+  const callback = '/entrar/google/retorno?code=example&state=example';
+  assert.deepEqual(await (await fetch(base + callback)).json(), {path:callback});
+  assert.equal((await fetch(base + '/acesso/google',{method:'POST',headers:{Origin:'https://unrelated.example'}})).status,403);
   const authorization = 'Basic ' + Buffer.from('atlas:artificial-test-password-123').toString('base64');
   const cookie = '__Host-atlas_session=' + 'a'.repeat(43);
   assert.deepEqual(await (await fetch(base + '/api/v1/portfolios', {headers:{authorization,cookie}})).json(), {path:'/api/v1/portfolios'});

@@ -8,8 +8,8 @@ import {pathToFileURL} from 'node:url';
 const hop = new Set(['connection','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade']);
 const hash = text => createHash('sha256').update(text).digest();
 const accessPaths = new Set(['/entrar', '/convite', '/registar', '/recuperar', '/convites', '/acesso',
-  '/acesso/recuperacao', '/acesso/utilizadores', '/sair']);
-const installAssets = new Set(['/manifest.webmanifest', '/atlas-192.png', '/atlas-512.png', '/atlas-notifications.js']);
+  '/acesso/recuperacao', '/acesso/utilizadores', '/sair', '/entrar/google', '/entrar/google/retorno', '/acesso/google', '/privacidade']);
+const installAssets = new Set(['/manifest.webmanifest', '/atlas-192.png', '/atlas-512.png', '/atlas-notifications.js', '/google-g.png']);
 const sessionCookie = /(?:^|;\s*)__Host-atlas_session=[A-Za-z0-9_-]{43}(?:;|$)/;
 
 function upstreamOrigin(value) {
@@ -88,8 +88,9 @@ export function createPreviewServer({username,password,nextOrigin,apiOrigin,owne
     const presented = hash(request.headers.authorization || '');
     const account = accounts.find(entry => timingSafeEqual(presented, entry.expected) && Date.now() < entry.expiresAt);
     if(!request.url?.startsWith('/')||request.url.startsWith('//')||request.url.includes('\\')) return finish(400,'Caminho inválido.');
-    const accessPage = invites && accessPaths.has(request.url.split('?')[0]);
-    const installAsset = (request.method === 'GET' || request.method === 'HEAD') && installAssets.has(request.url.split('?')[0]);
+    const path = request.url.split('?')[0];
+    const accessPage = invites && accessPaths.has(path);
+    const installAsset = (request.method === 'GET' || request.method === 'HEAD') && installAssets.has(path);
     const hasSession = invites && sessionCookie.test(request.headers.cookie || '');
     if (!account && !accessPage && !hasSession && !installAsset) {
       if (!publicSignup) return finish(401,'Acesso privado ao Atlas Portfolio Lab.',{'WWW-Authenticate':'Basic realm="Atlas Portfolio Lab", charset="UTF-8"'});
@@ -118,13 +119,14 @@ export function createPreviewServer({username,password,nextOrigin,apiOrigin,owne
     }
     if (invites && !isApi) delete headers.cookie;
     const transport=target.protocol==='https:'?https:http;
-    const provisioning = request.method === 'POST' && ['/convite', '/registar'].includes(request.url.split('?')[0]);
+    const provisioning = (request.method === 'POST' && ['/convite', '/registar'].includes(path)) ||
+      (request.method === 'GET' && path === '/entrar/google/retorno');
     const timeout = accessPage && provisioning ? 90000 : 30000;
     const upstream=transport.request({hostname:target.hostname,port:target.port,method:request.method,path:request.url,headers,timeout},result=>{
       const output={};
       for(const [key,value] of Object.entries(result.headers)) if(!hop.has(key)&&key!=='cache-control'&&value!==undefined) output[key]=value;
       output['cache-control']='private, no-store';output['x-robots-tag']='noindex, nofollow, noarchive';
-      output['referrer-policy']=accessPage?'same-origin':'no-referrer';
+      output['referrer-policy']=accessPage?(output['referrer-policy'] || 'same-origin'):'no-referrer';
       output['x-content-type-options']='nosniff';
       response.writeHead(result.statusCode||502,output);result.pipe(response);
       result.on('error',()=>response.destroy());

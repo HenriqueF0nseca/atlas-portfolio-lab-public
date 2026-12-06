@@ -16,6 +16,9 @@ label{display:block;margin:0 0 6px;font-weight:600}
 input,button{width:100%;min-height:44px;border-radius:6px;font:inherit;padding:10px 12px}
 input{background:#262624;color:#fffcf5;border:1px solid #77746b;margin-bottom:16px}
 button{border:0;background:#eae1d2;color:#191613;font-weight:700;cursor:pointer}
+.google-login{margin:0 0 20px}
+.google-login button{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #747775;font-size:14px;line-height:20px;font-weight:500}
+.google-link{margin:16px 0 20px}
 :focus-visible{outline:2px solid #e8c28a;outline-offset:3px}
 a{color:#e8c28a;text-underline-offset:3px}
 .links{margin-top:18px}
@@ -65,7 +68,7 @@ def page(title, contents, *, status=200):
     })
 
 
-def credentials_page(*, join=False, signup=False, show_signup=False, error='', token='', status=200):
+def credentials_page(*, join=False, signup=False, show_signup=False, error='', token='', status=200, google=None):
     creating = join or signup
     action = '/convite' if join else '/registar' if signup else '/entrar'
     title = 'Criar conta no Atlas' if signup else 'Criar o teu acesso' if join else 'Entrar no Atlas'
@@ -82,8 +85,15 @@ value="{escape(token, quote=True)}" required maxlength="43" autocomplete="off"><
     if not creating and show_signup:
         links = '<p class="links"><a href="/registar">Criar conta</a></p>'
     if not creating:
-        links += '<p class="links"><a href="/recuperar">Esqueci-me da palavra-passe</a></p>'
-    return page(title, f"""<p>{description}</p>{issue}<form action="{action}" method="post">{fields}
+        links += '<p class="links"><a href="/recuperar">Esqueci-me da palavra-passe</a></p><p><a href="/privacidade">Privacidade</a></p>'
+    google_button = ''
+    if google == 'web':
+        google_button = """<form class="google-login" action="/entrar/google" method="post">
+<button><img src="/google-g.png" width="18" height="18" alt="">Continuar com Google</button></form>"""
+    elif google == 'embedded':
+        google_button = '<p>Para entrar com Google, abre o Atlas no navegador do telemóvel.</p>'
+    intro = '<p>Acompanha a tua carteira, transações e dividendos.</p>' if not creating else ''
+    return page(title, f"""{intro}{issue}{google_button}<p>{description}</p><form action="{action}" method="post">{fields}
 <label for="username">Utilizador</label><input id="username" name="username" required maxlength="32"
 autocomplete="username" autocapitalize="none" spellcheck="false">
 <label for="password">Palavra-passe</label>{'<p id="rules">Usa pelo menos 12 caracteres.</p>' if creating else ''}

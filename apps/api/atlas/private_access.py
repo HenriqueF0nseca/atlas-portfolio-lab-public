@@ -17,15 +17,17 @@ from starlette.concurrency import run_in_threadpool
 
 from .access_pages import account_admin_page, credentials_page, invite_page, page, recovery_code_page, recovery_page
 from .db import engine
+from .google_access import CALLBACK, FLOW_COOKIE, FLOW_TTL, LINK, START, GoogleAccessError, GoogleFlow
+from .google_access import embedded_browser, google_config, google_subject
 from .workspaces import provision_workspace, workspace
 
 router = APIRouter(include_in_schema=False)
 SESSION_COOKIE = '__Host-atlas_session'
 _token_pattern = re.compile(r'[A-Za-z0-9_-]{43}')
 _name_pattern = re.compile(r'[a-z0-9][a-z0-9._-]{2,31}')
-_public_paths = {'/api/v1/health', '/entrar', '/convite', '/registar', '/recuperar'}
+_public_paths = {'/api/v1/health', '/entrar', '/convite', '/registar', '/recuperar', '/privacidade', START, CALLBACK}
 _access_paths = {'/entrar', '/convite', '/registar', '/recuperar', '/convites', '/sair', '/acesso',
-                 '/acesso/recuperacao', '/acesso/utilizadores'}
+                 '/acesso/recuperacao', '/acesso/utilizadores', START, CALLBACK, LINK}
 _session_lifetime = timedelta(days=7)
 _password_slots = Semaphore(2)
 _provision_lock = Lock()
@@ -264,9 +266,125 @@ def unavailable():
     return page('Página indisponível', '<p>O acesso por convite está desativado.</p>', status=404)
 
 
+def google_option(request):
+    if enabled() and google_config(request):
+        return 'embedded' if embedded_browser(request) else 'web'
+    return None
+
+
+def google_guest_session(subject):
+    with engine.begin() as connection:
+        connection.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))'), {'key': 'atlas-google:' + subject})
+        account = connection.execute(text(
+            'SELECT username, disabled_at FROM public.atlas_users WHERE google_subject = :subject FOR UPDATE'
+        ), {'subject': subject}).one_or_none()
+        if account:
+            if account.disabled_at is None:
+                return new_session(connection, account.username), 303
+            return None, 403
+        if not public_signup_enabled():
+            return None, 403
+        if registration_retry_after() is not None:
+            return None, 429
+        username = 'google-' + secrets.token_hex(12)
+        name = provision_workspace(connection)
+        connection.execute(text(
+            'INSERT INTO public.atlas_users (username, workspace, google_subject) VALUES (:username, :workspace, :subject)'
+        ), {'username': username, 'workspace': name, 'subject': subject})
+        return new_session(connection, username), 303
+
+
+def google_link_account(subject, workspace_name, session_token):
+    with engine.begin() as connection:
+        connection.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))'), {'key': 'atlas-google:' + subject})
+        return connection.scalar(text(
+            'UPDATE public.atlas_users u SET google_subject = :subject WHERE u.workspace = :workspace '
+            'AND u.disabled_at IS NULL AND (u.google_subject IS NULL OR u.google_subject = :subject) '
+            'AND EXISTS (SELECT 1 FROM public.atlas_sessions s WHERE s.username = u.username '
+            'AND s.digest = :digest AND s.expires_at > now()) RETURNING 1'
+        ), {'subject': subject, 'workspace': workspace_name, 'digest': digest(session_token)})
+
+
+def google_access_response(message, status):
+    return page('Acesso com Google', f'<p role="alert">{message}</p><p><a href="/entrar">Voltar à entrada</a></p>',
+                status=status)
+
+
+@router.post(START)
+@router.post(LINK)
+async def start_google(request: Request):
+    config = google_config(request) if google_option(request) == 'web' else None
+    if not config:
+        return google_access_response('O Google está indisponível neste ecrã.', 404)
+    linking = request.url.path == LINK
+    session_token = request.cookies.get(SESSION_COOKIE, '')
+    if linking:
+        if not workspace.get() or request.state.owner:
+            return google_access_response('Entra na tua conta Atlas para associar o Google.', 403)
+        password = (await fields(request)).get('password', '')
+
+        def verify_password():
+            with engine.connect() as connection:
+                stored = connection.scalar(text(
+                    'SELECT password_hash FROM public.atlas_users WHERE workspace = :name AND disabled_at IS NULL'
+                ), {'name': workspace.get()})
+            return password_matches(password, stored)
+
+        if not 1 <= len(password) <= 128 or not await run_in_threadpool(verify_password):
+            return google_access_response('Confirma a palavra-passe da tua conta Atlas.', 403)
+    flow = GoogleFlow.start('link' if linking else 'login')
+    response = RedirectResponse(flow.authorization_url(config, session_token), status_code=303,
+                                headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
+    response.set_cookie(FLOW_COOKIE, flow.cookie(), max_age=FLOW_TTL, httponly=True, secure=True, samesite='lax')
+    return response
+
+
+@router.get(CALLBACK)
+def finish_google(request: Request):
+    config = google_config(request) if enabled() else None
+    if not config:
+        return google_access_response('O acesso com Google está indisponível.', 404)
+    params = request.query_params
+    session_token = request.cookies.get(SESSION_COOKIE, '')
+    try:
+        flow = GoogleFlow.read(request.cookies.get(FLOW_COOKIE, ''), params.get('state', ''), config, session_token)
+        code = params.get('code', '')
+        if 'error' in params or not 1 <= len(code) <= 2048:
+            raise GoogleAccessError
+        name = workspace.get()
+        if flow.mode == 'link' and (not name or request.state.owner):
+            raise GoogleAccessError
+        subject = google_subject(config, code, flow)
+        if flow.mode == 'link':
+            if not google_link_account(subject, name, session_token):
+                raise GoogleAccessError
+            response = RedirectResponse('/acesso', status_code=303, headers={'Cache-Control': 'no-store'})
+        else:
+            token, status = google_guest_session(subject)
+            response = signed_in(token) if token else google_access_response('O acesso com Google está indisponível.', status)
+    except GoogleAccessError:
+        response = google_access_response('Não foi possível concluir o acesso com Google. Tenta novamente.', 400)
+    except IntegrityError:
+        response = google_access_response('Não foi possível associar esta conta Google. Pode já estar associada a outra conta Atlas.', 409)
+    response.delete_cookie(FLOW_COOKIE, secure=True, httponly=True, samesite='lax')
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
+
+
 @router.get('/entrar')
-def login_page():
-    return credentials_page(show_signup=public_signup_enabled()) if enabled() else unavailable()
+def login_page(request: Request):
+    return credentials_page(show_signup=public_signup_enabled(), google=google_option(request)) if enabled() else unavailable()
+
+
+@router.get('/privacidade')
+def privacy():
+    return page('Privacidade no Atlas', """
+<p>O Atlas guarda as posições, transações e preferências que registas na tua conta privada.</p>
+<h2>Acesso com Google</h2>
+<p>Ao entrares com Google, o Atlas usa o identificador da tua conta Google para reconhecer o teu acesso.
+O Google inclui o teu e-mail na resposta de autenticação. O Atlas não guarda esse e-mail nem os tokens do Google.</p>
+<p>O Atlas usa um cookie de sessão para manter a tua ligação. Em Definições podes exportar os dados da carteira.</p>
+<p><a href="/entrar">Voltar à entrada</a></p>""")
 
 
 @router.post('/entrar')
@@ -281,7 +399,8 @@ async def login(request: Request):
     if 1 <= len(username) <= 32 and 1 <= len(password) <= 128:
         token = await run_in_threadpool(sign_in, username, password)
     if not token:
-        return credentials_page(show_signup=public_signup_enabled(), error='Confirma o utilizador e a palavra-passe.', status=401)
+        return credentials_page(show_signup=public_signup_enabled(), google=google_option(request),
+                                error='Confirma o utilizador e a palavra-passe.', status=401)
     return signed_in(token, '/acesso' if username == os.getenv('PREVIEW_USER') else '/portfolio')
 
 
@@ -315,16 +434,16 @@ async def join(request: Request):
 
 
 @router.get('/registar')
-def signup_page():
+def signup_page(request: Request):
     if not public_signup_enabled():
         return page('Registo indisponível', '<p><a href="/entrar">Entrar no Atlas</a></p>', status=404)
-    return credentials_page(signup=True)
+    return credentials_page(signup=True, google=google_option(request))
 
 
 @router.post('/registar')
 async def signup(request: Request):
     if not public_signup_enabled():
-        return signup_page()
+        return signup_page(request)
     values = await fields(request)
     username = values.get('username', '').strip().lower()
     password = values.get('password', '')
@@ -351,8 +470,22 @@ def access(request: Request):
         return unavailable()
     if not request.state.signed_in:
         return RedirectResponse('/entrar', status_code=303)
-    options = ('<p><a href="/convites">Gerir convites</a></p><p><a href="/acesso/utilizadores">Gerir acessos</a></p>'
-               if request.state.owner else '<p><a href="/acesso/recuperacao">Código de recuperação</a></p>')
+    if request.state.owner:
+        options = '<p><a href="/convites">Gerir convites</a></p><p><a href="/acesso/utilizadores">Gerir acessos</a></p>'
+    else:
+        with engine.connect() as connection:
+            account = connection.execute(text(
+                'SELECT password_hash IS NOT NULL AS has_password, google_subject IS NOT NULL AS has_google '
+                'FROM public.atlas_users WHERE workspace = :name'
+            ), {'name': workspace.get()}).one_or_none()
+        options = '<p><a href="/acesso/recuperacao">Código de recuperação</a></p>' if account and account.has_password else ''
+        if account and account.has_google:
+            options += '<p>Conta Google associada.</p>'
+        elif account and google_option(request) == 'web':
+            options += """<form class="google-link" action="/acesso/google" method="post">
+<label for="google-password">Palavra-passe do Atlas</label>
+<input id="google-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+<button>Associar conta Google</button></form>"""
     return page('O teu acesso', f"""{options}<p><a href="/portfolio">Abrir carteira</a></p>
 <form method="post" action="/sair"><button>Terminar sessão</button></form>""")
 
