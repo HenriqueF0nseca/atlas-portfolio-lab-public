@@ -38,6 +38,33 @@
   color: var(--text);
 }
 
+:root[data-theme="dark"] {
+  --canvas: #15121c;
+  --sidebar: #1b1624;
+  --panel: #211b2c;
+  --input: #292235;
+  --hover: #342943;
+  --border: #42364f;
+  --border-strong: #8d7ba6;
+  --text: #eee8f5;
+  --text-strong: #fcf8ff;
+  --text-muted: #c4b5d3;
+  --accent: #c5a5ff;
+  --accent-surface: #36264e;
+  --positive: #85dcb2;
+  --negative: #ffa6b7;
+  --action: #c5a5ff;
+  --action-hover: #d3baff;
+  --action-text: #281340;
+  --action-shadow: inset 0 1px 0 #ffffff40, 0 1px 2px #0005;
+  --floating-shadow: 0 8px 20px #0005;
+  --warning-border: #b38664;
+  --warning-surface: #35261f;
+  --warning-text: #ffd1a8;
+  --primary-surface: #402b5c;
+  color-scheme: dark;
+}
+
 * {box-sizing:border-box}
 body {margin:0}
 a {color:inherit;text-decoration:none}
@@ -53,6 +80,8 @@ main {margin-left:var(--rail-width);padding:0 var(--page-gutter) 50px;max-width:
 .atlas-header {position:relative;min-height:56px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;font-size:13px;color:var(--text-muted);margin-bottom:18px}
 .atlas-header-home {font-weight:700;color:var(--text)}
 .atlas-header-search {margin-left:auto;min-height:44px;display:flex;align-items:center}
+.atlas-theme-button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;border-color:transparent;background:transparent;padding:0 10px;color:var(--text-muted)}
+.atlas-theme-button:hover {background:var(--accent-surface);color:var(--accent)}
 .atlas-header {flex-wrap:wrap}
 .atlas-mobile-menu {display:none}
 .skip-link {position:fixed;top:8px;left:8px;z-index:10;translate:0 -160%;padding:12px;background:var(--action);color:var(--action-text);border-radius:6px}
@@ -652,6 +681,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 }
 @media (max-width:560px) {
   main:has(.portfolio-dashboard) .atlas-header {margin-bottom:8px}
+  .atlas-theme-button span {display:none}
   .portfolio-page-heading {gap:6px}
   .portfolio-context {display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,.7fr) 44px;column-gap:8px}
   .portfolio-context > label:first-child {width:auto}

@@ -3,10 +3,11 @@ import Link from 'next/link';
 import Shortcuts from '../components/Shortcuts';
 import AtlasNavigation from '../components/AtlasNavigation';
 import AtlasHeader from '../components/AtlasHeader';
+import {AtlasThemeBootstrap} from '../components/AtlasTheme';
 import {PortfolioPrivacyProvider} from '../components/PortfolioPrivacy';
 export const metadata={title:'Atlas Portfolio Lab',description:'Laboratório independente de acompanhamento de investimentos'};
 export default function Layout({children}:{children:React.ReactNode}) {
-  return <html lang="pt-PT"><body><PortfolioPrivacyProvider>
+  return <html lang="pt-PT" suppressHydrationWarning><head><AtlasThemeBootstrap/></head><body><PortfolioPrivacyProvider>
     <a className="skip-link" href="#atlas-content">Saltar para o conteúdo</a>
     <aside className="atlas-sidebar"><Link className="brand" href="/portfolio">◈ ATLAS<span>PORTFOLIO LAB</span></Link>
       <AtlasNavigation/>

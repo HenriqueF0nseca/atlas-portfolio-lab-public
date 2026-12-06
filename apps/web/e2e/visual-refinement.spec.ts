@@ -24,7 +24,7 @@ test('wide settings table scrolls by keyboard at 200 percent layout zoom', async
 
 test('focus survives forced colors and contrast meets the control threshold', async ({page}) => {
   await page.goto('/transactions');
-  const colors = await page.evaluate(() => {
+  const colors = () => page.evaluate(() => {
     const variables = getComputedStyle(document.documentElement);
     return ['--text', '--text-muted', '--accent', '--border-strong', '--input', '--panel',
       '--action', '--action-text', '--positive', '--negative']
@@ -37,13 +37,18 @@ test('focus survives forced colors and contrast meets the control threshold', as
       .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
     return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
   };
-  const [text, muted, accent, border, input, panel, action, actionText, positive, negative] = colors.map(luminance);
   const contrast = (left: number, right: number) => (Math.max(left, right) + 0.05) / (Math.min(left, right) + 0.05);
-  for (const foreground of [text, muted, accent, positive, negative]) {
-    expect(contrast(foreground, panel)).toBeGreaterThanOrEqual(4.5);
+  const theme = page.getByRole('button', {name: 'Modo escuro'});
+  for (const mode of ['light', 'dark']) {
+    if (mode === 'dark') await theme.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+    const [text, muted, accent, border, input, panel, action, actionText, positive, negative] = (await colors()).map(luminance);
+    for (const foreground of [text, muted, accent, positive, negative]) {
+      expect(contrast(foreground, panel)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(actionText, action)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(border, input)).toBeGreaterThanOrEqual(3);
   }
-  expect(contrast(actionText, action)).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(border, input)).toBeGreaterThanOrEqual(3);
   await page.emulateMedia({forcedColors: 'active', reducedMotion: 'reduce'});
   const trigger = page.getByRole('link', {name: 'Adicionar transação', exact: true});
   await trigger.press('Enter');
@@ -53,6 +58,35 @@ test('focus survives forced colors and contrast meets the control threshold', as
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveCSS('outline-style', 'solid');
+});
+
+test('theme changes recolor an open chart and persist after reload', async ({page}) => {
+  await page.route('**/api/v1/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/history')) return route.fulfill({json: {
+      source: 'FIXTURE', data: [{date: iso('01-04'), value: '100'}, {date: iso('01-05'), value: '110'}],
+    }});
+    return route.fulfill({json: path.endsWith('/portfolios') ? [] : {}});
+  });
+  await page.goto('/performance?view=value&period=max');
+  const darkMode = page.getByRole('button', {name: 'Modo escuro'});
+  const lightMode = page.getByRole('button', {name: 'Modo claro'});
+  const chart = page.getByRole('img', {name: 'Histórico em USD, 2 observações'});
+  const stroke = (color: string) => chart.locator(`[stroke="${color}" i]`);
+  await expect(stroke('#6537b5').first()).toBeVisible();
+  await darkMode.press('Enter');
+  await expect(lightMode).toBeFocused();
+  await expect(stroke('#c5a5ff').first()).toBeVisible();
+  await page.screenshot({path: test.info().outputPath('atlas-modo-escuro.png'), style: 'nextjs-portal {display:none}'});
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(stroke('#c5a5ff').first()).toBeVisible();
+  await lightMode.press('Space');
+  await expect(darkMode).toBeFocused();
+  await expect(stroke('#6537b5').first()).toBeVisible();
+  await page.screenshot({path: test.info().outputPath('atlas-modo-claro.png'), style: 'nextjs-portal {display:none}'});
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
 test('trade, import and cash forms follow their visible keyboard order', async ({page}) => {

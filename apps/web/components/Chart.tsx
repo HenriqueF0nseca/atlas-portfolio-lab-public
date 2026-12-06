@@ -1,6 +1,7 @@
 'use client';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {init} from './chartEngine';
+import {useAtlasTheme} from './AtlasTheme';
 import type {KeyboardEvent} from 'react';
 import {chartPoints} from './api';
 import {chartAmount, chartDate, chartTheme, nearestObservation, observationAtOrBefore, type ChartDateSelection} from './chartPresentation';
@@ -16,6 +17,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
   selection?: ChartDateSelection;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const theme = useAtlasTheme();
   const observations = useMemo(() => chartPoints(rows, field), [rows, field]);
   const zoomKey = [observations[0]?.[0], observations.at(-1)?.[0], observations.length].join(':');
   const [zoom, setZoom] = useState<{key: string; start: number; size: number}>();
@@ -102,7 +104,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(node);
     return () => {observer.disconnect(); chart.dispose();};
-  }, [visible, currency, variant, intraday, markDailyGaps, missingDates, markers, first, last, range, setStamp]);
+  }, [visible, currency, variant, intraday, markDailyGaps, missingDates, markers, first, last, range, setStamp, theme]);
 
   function changeZoom(action: 'in' | 'out' | 'left' | 'right' | 'reset') {
     if (!zoomEnabled) return;

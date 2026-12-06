@@ -2,6 +2,7 @@
 
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {init} from './chartEngine';
+import {useAtlasTheme} from './AtlasTheme';
 import {chartAmount, chartDate, chartTheme, nearestObservation, observationAtOrBefore, type ChartDateSelection} from './chartPresentation';
 
 type Observation = {date: string; value: number};
@@ -11,6 +12,7 @@ const timestamp = (stamp: number) => stamp;
 
 export default function BenchmarkChart({series, selection}: {series: BenchmarkSeries[]; selection?: ChartDateSelection}) {
   const ref = useRef<HTMLDivElement>(null);
+  const theme = useAtlasTheme();
   const [showTable, setShowTable] = useState(false);
   const {dates, timestamps, chartSeries} = useMemo(() => {
     const observations = series.map(item => new Map(item.rows.filter(row => row.value >= 0 && Number.isFinite(row.value))
@@ -36,7 +38,9 @@ export default function BenchmarkChart({series, selection}: {series: BenchmarkSe
     chart.setOption({
       useUTC: true,
       animation: false,
-      color: ['#6940c4', '#087463', '#a3401c', '#505899', '#a0276f', '#4b596a'],
+      color: theme === 'dark'
+        ? ['#c5a5ff', '#69dab7', '#ffab7b', '#aab8ff', '#f992c5', '#b6c3d6']
+        : ['#6940c4', '#087463', '#a3401c', '#505899', '#a0276f', '#4b596a'],
       tooltip: {...tooltip, valueFormatter: (value: unknown) => chartAmount(Number(Array.isArray(value) ? value[1] : value)),
         axisPointer: {label: {formatter: ({value}: {value: string | number}) => chartDate(typeof value === 'string' ? Date.parse(value) : value)}}},
       grid: {left: 50, right: 16, top: 44, bottom: 35},
@@ -55,7 +59,7 @@ export default function BenchmarkChart({series, selection}: {series: BenchmarkSe
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(ref.current);
     return () => { observer.disconnect(); chart.dispose(); };
-  }, [dates, timestamps, hasRange, chartSeries, setStamp]);
+  }, [dates, timestamps, hasRange, chartSeries, setStamp, theme]);
 
   return hasRange ? <>
     <div className="chart" ref={ref} role="img" aria-label="Comparação de desempenho com base 100"/>

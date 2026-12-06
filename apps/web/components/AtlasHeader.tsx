@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import {useRef} from 'react';
 import AtlasNavigation from './AtlasNavigation';
+import AtlasThemeButton from './AtlasTheme';
 import {usePortfolioPrivacy} from './PortfolioPrivacy';
 import {usePathname} from 'next/navigation';
 
@@ -26,5 +27,6 @@ export default function AtlasHeader() {
     <Link className="atlas-header-home" href="/portfolio" onClick={closeMenu}>Atlas Portfolio Lab</Link>
     {hidden && pathname !== '/portfolio' && <button type="button" onClick={() => setHidden(false)}>Mostrar valores</button>}
     <Link className="atlas-header-search" href="/search" onClick={closeMenu}>Pesquisar ativos <kbd aria-hidden="true">Ctrl / ⌘ K</kbd></Link>
+    <AtlasThemeButton/>
   </header>;
 }
