@@ -31,9 +31,13 @@ test('transaction history filters the selected account by side and date', async 
   await expect(history.getByRole('heading', {level: 2, name: /janeiro de 2026/i})).toBeVisible();
   const day = history.locator('.trade-day').filter({has: page.locator('time[datetime="2026-01-02"]')});
   await expect(day.getByText('Total bruto', {exact: true})).toHaveCount(2);
-  await expect(day.locator('.trade-line').first().getByText(/10,125.*por un\./)).toBeVisible();
+  await expect(day.locator('.trade-extra').first().getByText('Preço unitário')).toBeHidden();
+  await day.locator('.trade-extra summary').first().press('Enter');
+  await expect(day.locator('.trade-extra[open]').getByText(/10,125/)).toBeVisible();
   await expect(day.getByRole('heading', {level: 3, name: /2 de janeiro de 2026/i})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(history.getByLabel('Tipo de transação')).toBeHidden();
+  await history.locator('.ledger-filter-options > summary').press('Enter');
   await history.getByLabel('Tipo de transação').selectOption('SELL');
   await expect(history.locator('time[datetime="2026-01-02"]')).toHaveCount(0);
   await expect(history.locator('time[datetime="2026-02-02"]')).toBeVisible();
@@ -86,12 +90,14 @@ test('the daily history groups trades, dividends and cash with durable activity 
   await expect(group.getByRole('link', {name: 'Depósito'})).toHaveAttribute('href', '/movements?account=demo');
   await expect(group.getByText(/25,00.*€/)).toBeVisible();
   const kind = history.getByLabel('Tipo de transação');
+  await history.locator('.ledger-filter-options > summary').press('Enter');
   await kind.selectOption('DIVIDEND');
   await expect(page).toHaveURL(/side=DIVIDEND/);
   await expect(group.locator('.trade-line')).toHaveCount(1);
   await expect(group.getByText('Dividendo recebido')).toBeVisible();
   await page.reload();
   await expect(kind).toHaveValue('DIVIDEND');
+  await expect(group.getByText('Dividendo recebido')).toBeVisible();
   await kind.selectOption('CASH');
   await expect(group.getByRole('link', {name: 'Depósito'})).toBeVisible();
   await expect(group.getByText('Dividendo recebido')).toHaveCount(0);
@@ -124,6 +130,7 @@ test('transaction pagination keeps visible data after a failed request and suppo
   await expect(history.getByRole('link', {name: 'PRIMEIRO.US'})).toBeVisible();
   await history.getByRole('button', {name: 'Seguinte'}).press('Enter');
   await expect(history.getByRole('link', {name: 'SEGUNDO.US'})).toBeVisible();
+  await history.locator('.ledger-filter-options > summary').press('Enter');
   await history.getByLabel('Tipo de transação').selectOption('BUY');
   await expect(page).toHaveURL(/side=BUY$/);
   await expect(history.getByRole('link', {name: 'PRIMEIRO.US'})).toBeVisible();

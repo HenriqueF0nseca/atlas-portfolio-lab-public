@@ -318,6 +318,7 @@ test('performance persists a custom range and distinguishes selected dates from 
   await expect(dates).toContainText('01/01/26 a 12/01/26');
   await expect(dates).toContainText('02/01/26 a 11/01/26');
   await expect(dates).toContainText('04/01/26 a 10/01/26');
+  await page.getByText(/Opções de avaliação/).press('Enter');
   await page.getByLabel('Âmbito').selectOption('total');
   await expect(page.getByText('TWR total estimada · Personalizado')).toBeVisible();
   await page.reload();

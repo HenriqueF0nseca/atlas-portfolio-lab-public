@@ -146,6 +146,16 @@ export default function PortfolioLedger({hidden, refresh, account = 'aggregated'
   }
   const reload = () => {if (onLedgerChange) onLedgerChange(); else setRevision(value => value + 1);};
   const tryAgain = () => setRetry(value => value + 1);
+  const advancedFilters = Number(Boolean(side || activity !== 'all')) + Number(Boolean(from)) + Number(Boolean(to));
+  const transactionType = <select aria-label="Tipo de transação" value={side || (activity === 'all' ? '' : activity)} onChange={event => {
+    const value = event.target.value;
+    if (full) update({side: value});
+    else setLocalSide(value);
+    setNavigation(undefined);
+  }}>
+    <option value="">Todos</option><option value="BUY">Compras</option><option value="SELL">Vendas</option>
+    {full && <><option value="DIVIDEND">Dividendos</option><option value="CASH">Caixa</option></>}
+  </select>;
   return <section className={'panel portfolio-ledger' + (full ? ' ledger-full' : '')} aria-label={full ? 'Histórico de transações' : undefined} id="transacoes">
     {!full && <div className="portfolio-section-heading">
       <h2>Transações</h2>
@@ -154,20 +164,15 @@ export default function PortfolioLedger({hidden, refresh, account = 'aggregated'
     <div className="portfolio-ledger-filters">
       <input aria-label="Pesquisar transações por ativo" placeholder="Pesquisar por ativo" maxLength={80}
         value={query} onChange={event => {const value = event.target.value; if (full) update({q: value}, true); else setLocalQuery(value); setNavigation(undefined);}}/>
-      <select aria-label="Tipo de transação" value={side || (activity === 'all' ? '' : activity)} onChange={event => {
-        const value = event.target.value;
-        if (full) update({side: value});
-        else setLocalSide(value);
-        setNavigation(undefined);
-      }}>
-        <option value="">Todos</option><option value="BUY">Compras</option><option value="SELL">Vendas</option>
-        {full && <><option value="DIVIDEND">Dividendos</option><option value="CASH">Caixa</option></>}
-      </select>
-    {full && <>
-      <label>Data inicial<input type="date" value={from} onChange={event => {update({from: event.target.value}); setNavigation(undefined);}}/></label>
-      <label>Data final<input type="date" value={to} onChange={event => {update({to: event.target.value}); setNavigation(undefined);}}/></label>
-      {(query || side || activity !== 'all' || from || to) && <button onClick={clear}>Limpar filtros</button>}
-    </>}
+      {full ? <details className="ledger-filter-options" open={advancedFilters > 0 || undefined}>
+        <summary>Filtros{advancedFilters > 0 && ' (' + advancedFilters + ')'}</summary>
+        <div className="ledger-filter-fields">
+          <label>Tipo de transação{transactionType}</label>
+          <label>Data inicial<input type="date" value={from} onChange={event => {update({from: event.target.value}); setNavigation(undefined);}}/></label>
+          <label>Data final<input type="date" value={to} onChange={event => {update({to: event.target.value}); setNavigation(undefined);}}/></label>
+          {(query || advancedFilters > 0) && <button onClick={clear}>Limpar filtros</button>}
+        </div>
+      </details> : transactionType}
     </div>
     {notice?.account === account && <p role="status">{notice.message}</p>}
     {full && account !== 'aggregated' && <TradeOrderReview account={account} refresh={refresh + revision} onSaved={reload}/>}
@@ -195,14 +200,14 @@ export default function PortfolioLedger({hidden, refresh, account = 'aggregated'
                     <small className="trade-ticker">{row.instrument_id}</small>}
                   <p><span className={'trade-side trade-' + row.side.toLowerCase()}>{row.side === 'BUY' ? 'Compra' : 'Venda'}</span>
                     {' · '}{hidden ? '••••' : formatQuantity(row.quantity)}{' un.'}
-                    {' · '}<span>{formatMoney(row.price, row.currency)} por un.</span>
                     {row.is_demo && <> · <span>Fictícia</span></>}</p>
                 </div>
                 <div className="trade-gross"><span className="sr-only">Total bruto</span><strong>{formatMoney(tradeGross(row.quantity, row.price), row.currency)}</strong></div>
               </div>
               <details className="trade-extra">
                 <summary aria-label={'Detalhes de ' + row.instrument_id + ' em ' + chartDate(Date.parse(row.date))}><span aria-hidden="true">⌄</span></summary>
-                <dl><div><dt>Comissões</dt><dd>{formatMoney(row.fees, row.fee_currency ?? row.currency)}</dd></div>
+                <dl><div><dt>Preço unitário</dt><dd>{formatMoney(row.price, row.currency)}</dd></div>
+                  <div><dt>Comissões</dt><dd>{formatMoney(row.fees, row.fee_currency ?? row.currency)}</dd></div>
                   {row.fee_fx_date && <div><dt>Câmbio da comissão</dt><dd>EUR/USD · {row.fee_fx_date}</dd></div>}
                   <div><dt>Ordem confirmada</dt><dd>{row.day_order ?? '—'}</dd></div>
                   {!row.executed_at && <div><dt>Hora de execução</dt><dd>Sem hora</dd></div>}

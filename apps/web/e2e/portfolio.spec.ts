@@ -25,10 +25,15 @@ test('open positions refresh independent quotes without changing closing valuati
   const positions = page.locator('#posicoes');
   const first = positions.getByRole('row', {name: /FIRST.US/});
   const second = positions.getByRole('row', {name: /SECOND.XETRA/});
+  const missing = positions.getByRole('row', {name: /MISSING.US/});
+  await expect(first.getByText(/175,00.*por unidade/)).toBeHidden();
+  await first.getByLabel('Detalhes de FIRST.US').press('Enter');
+  await second.getByLabel('Detalhes de SECOND.XETRA').press('Enter');
+  await missing.getByLabel('Detalhes de MISSING.US').press('Enter');
   await expect(first.getByText(/175,00.*por unidade/)).toBeVisible();
   await expect(first.locator('.position-value')).toContainText('160,00');
   await expect(second.getByText(/45,00.*€/)).toBeVisible();
-  await expect(positions.getByRole('row', {name: /MISSING.US/}).getByText('Cotação indisponível')).toBeVisible();
+  await expect(missing.getByText('Cotação indisponível')).toBeVisible();
   await expect(first.locator('time')).toHaveAttribute('datetime', '2026-03-02T15:10:00+00:00');
   latest = '180';
   await page.clock.fastForward(61_000);
@@ -107,10 +112,12 @@ test('portfolio sections separate open positions, sales and summary cards', asyn
   await expect(open.getByRole('link', {name: /Empresa de teste com nome longo TEST.US/})).toBeVisible();
   await expect(open.locator('.position-value')).toContainText(/200,00/);
   await expect(open.getByText(/\+60,00/)).toBeVisible();
-  await expect(open.getByText(/160,00.*por unidade/)).toBeVisible();
   await expect(open.getByText(/\+42,86/)).toBeVisible();
+  await expect(open.getByText('Cotação de fecho por unidade')).toBeHidden();
+  await open.getByLabel('Detalhes de TEST.US').press('Enter');
+  await expect(open.getByText('Cotação de fecho por unidade')).toBeVisible();
+  await expect(open.locator('details').getByText(/160,00/)).toBeVisible();
   if (page.viewportSize()!.width <= 650) {
-    await open.getByLabel('Detalhes de TEST.US').click();
     const details = open.locator('details');
     await expect(details.getByText('1,25', {exact: true})).toBeVisible();
     await expect(details.getByText(/140,00/)).toBeVisible();
@@ -121,7 +128,8 @@ test('portfolio sections separate open positions, sales and summary cards', asyn
   }
   const sales = page.locator('#vendas');
   const sections = page.getByRole('navigation', {name: 'Secções da carteira'});
-  await sections.getByRole('link', {name: 'Vendas', exact: true}).click();
+  const salesNav = page.viewportSize()!.width <= 560 ? page.getByRole('navigation', {name: 'Secções de posições'}) : sections;
+  await salesNav.getByRole('link', {name: 'Vendas', exact: true}).click();
   await sales.getByText(/Posições fechadas/).click();
   await expect(sales.getByRole('link', {name: /Ativo fechado de teste CLOSED.US/})).toHaveAttribute('href', '/instruments/CLOSED.US?account=demo&currency=USD');
   await expect(sales.getByRole('link', {name: 'Ver vendas de CLOSED.US'}))
@@ -221,7 +229,7 @@ test('positions show the applied daily price and dated exchange rate', async ({p
   await expect(priceSummary.locator('time[datetime="2026-01-02"]')).toBeVisible();
   await expect(priceSummary.getByText('21:00', {exact: true})).toBeVisible();
   await page.getByRole('navigation', {name: 'Secções da carteira'}).getByRole('link', {name: 'Posições', exact: true}).click();
-  await page.getByLabel('Avaliação de AMD.US').click();
+  await page.getByLabel('Detalhes de AMD.US').click();
   const detail = page.locator('.position-valuation-details');
   await expect(detail.getByText('Valor em USD')).toBeVisible();
   await expect(detail.getByText('Valor convertido em EUR')).toBeVisible();

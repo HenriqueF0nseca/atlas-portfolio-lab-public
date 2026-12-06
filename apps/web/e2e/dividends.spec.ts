@@ -83,7 +83,7 @@ test('dividend views distinguish dates, totals and partial coverage on a respons
   }));
   expect(layout.fits).toBe(true);
   expect(layout.rows).toBe(layout.width >= 680 ? 1 : layout.width >= 360 ? 2 : 4);
-  const total = page.locator('.dividend-totals');
+  const total = page.locator('.dividend-calendar > .dividend-totals');
   await expect(total).toContainText('5,00');
   await expect(page.getByRole('note', {name: 'Cobertura dos dados'})).toContainText('MISSING.US');
   const january = grid.getByRole('button', {name: /^janeiro/});
@@ -148,8 +148,8 @@ test('calendar filters survive reload and keyboard focus crosses the year bounda
   await page.goto(`/dividends?account=demo&year=${year - 1}&month=12`);
   await page.getByLabel('Moeda dos dividendos').selectOption('EUR');
   await page.getByLabel('Estado do pagamento').selectOption('undated');
-  await expect(page.locator('.dividend-totals')).toContainText('3,00');
-  await expect(page.locator('.dividend-totals')).not.toContainText('12,00');
+  await expect(page.locator('.dividend-calendar > .dividend-totals')).toContainText('3,00');
+  await expect(page.locator('.dividend-calendar > .dividend-totals')).not.toContainText('12,00');
   await page.reload();
   await expect(page.getByLabel('Moeda dos dividendos')).toHaveValue('EUR');
   await expect(page.getByLabel('Estado do pagamento')).toHaveValue('undated');

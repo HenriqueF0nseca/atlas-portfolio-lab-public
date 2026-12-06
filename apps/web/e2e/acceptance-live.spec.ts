@@ -141,6 +141,7 @@ test('fixes an invalid CSV row and recovers a committed import after network los
   expect(payloads[0]).toBe(payloads[1]);
   expect(await (await request.get(path + '/transactions')).json()).toHaveLength(2);
 
+  await page.locator('#transacoes .ledger-filter-options > summary').press('Enter');
   await page.locator('#transacoes').getByLabel('Data inicial').fill('2026-01-03');
   await expect(page.locator('#transacoes .trade-line')).toHaveCount(1);
   await page.getByText('Exportar dados da conta', {exact: true}).press('Enter');

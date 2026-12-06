@@ -130,6 +130,13 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     }
   }
 
+  const zoomControls = zoomEnabled && <div className="chart-reader-controls" role="group" aria-label="Zoom do gráfico">
+      <button type="button" disabled={size <= 2} onClick={() => changeZoom('in')}>Ampliar</button>
+      <button type="button" disabled={!range} onClick={() => changeZoom('out')}>Reduzir</button>
+      <button type="button" disabled={!range || start === 0} onClick={() => changeZoom('left')}>Período anterior</button>
+      <button type="button" disabled={!range || start + size === observations.length} onClick={() => changeZoom('right')}>Período seguinte</button>
+      <button type="button" disabled={!range} onClick={() => changeZoom('reset')}>Repor zoom</button>
+    </div>;
   return <div className="chart-with-reader">
     {variant === 'portfolio' && stamp !== undefined && observation && visible.length > 1 &&
       <p className="chart-selected-observation" role="status" aria-label="Observação selecionada">
@@ -138,15 +145,10 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     <div ref={ref} className="chart" role="img" aria-label={`Histórico em ${currency}, ${visible.length} observações`}
       tabIndex={zoomEnabled ? 0 : undefined} onKeyDown={zoomEnabled ? zoomKeys : undefined}
       aria-description={visible.length > 1 ? direction > 0 ? 'Sobe no período' : direction < 0 ? 'Desce no período' : 'Sem variação no período' : undefined}/>
-    {zoomEnabled && <div className="chart-reader-controls" role="group" aria-label="Zoom do gráfico">
-      <button type="button" disabled={size <= 2} onClick={() => changeZoom('in')}>Ampliar</button>
-      <button type="button" disabled={!range} onClick={() => changeZoom('out')}>Reduzir</button>
-      <button type="button" disabled={!range || start === 0} onClick={() => changeZoom('left')}>Período anterior</button>
-      <button type="button" disabled={!range || start + size === observations.length} onClick={() => changeZoom('right')}>Período seguinte</button>
-      <button type="button" disabled={!range} onClick={() => changeZoom('reset')}>Repor zoom</button>
-    </div>}
+    {variant !== 'portfolio' && zoomControls}
     {visible.length > 0 && <details className="chart-reader">
       <summary>Explorar pontos do gráfico</summary>
+      {variant === 'portfolio' && zoomControls}
       <p role="status">{observation ? <>{index + 1} de {visible.length} · {chartDate(observation[0], intraday, true)} · <strong>{chartAmount(observation[1], currency)}</strong></> :
         'Sem observação na data selecionada ou antes dela.'}</p>
       {variant === 'portfolio' && visible.length > 1 &&

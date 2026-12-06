@@ -98,6 +98,8 @@ export function ReceivedDividends({account, year, hidden, month, setMonth, unit,
     <h2>Dividendos recebidos</h2>
     <p className="muted">Pagamentos registados na carteira, agrupados pela data de pagamento.</p>
     {error ? <p className="error" role="alert">{error}</p> : !result ? <p role="status">A obter pagamentos…</p> : <>
+      {result.data.length > 0 && <DividendTotals title={'Total recebido · ' + (month === undefined ? year : dividendMonthName(year, month) + ' ' + year)}
+        totals={month === undefined ? selectDividendCurrency(result.totals, unit) : monthly?.[dividendMonthKey(year, month)]} hidden={hidden}/>}
       <DividendFilters currency={unit} currencies={result.data.map(row => row.currency)} update={onFilter}/>
       {result.data.length > 0 && <a download href={`/api/v1/portfolios/${encodeURIComponent(account)}/exports/dividend-payments?${exportQuery}`}>
         Exportar dividendos do ano em CSV</a>}
@@ -118,8 +120,6 @@ export function ReceivedDividends({account, year, hidden, month, setMonth, unit,
       </details>}
       {result.data.length > 0 && <><DividendMonths year={year} totals={monthly} month={month} onMonth={setMonth}
         label="Calendário por data de pagamento" onMoveYear={onMoveYear} focusMonth={focusMonth}/>
-      <DividendTotals title={'Total recebido · ' + (month === undefined ? year : dividendMonthName(year, month) + ' ' + year)}
-        totals={month === undefined ? selectDividendCurrency(result.totals, unit) : monthly?.[dividendMonthKey(year, month)]} hidden={hidden}/>
       <DividendQuarters year={year} totals={monthly} unit={unit} hidden={hidden} onMonth={setMonth}/>
       </>}
       {amounts && Object.entries(amounts).map(([currency, totals]) => <section key={currency} aria-label={'Totais registados em ' + currency}>

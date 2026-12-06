@@ -51,6 +51,10 @@ const portfolioSections = [
   ['resumo', 'Resumo'], ['posicoes', 'Posições'], ['vendas', 'Vendas'], ['transacoes', 'Transações'],
 ] as const;
 type PortfolioSection = typeof portfolioSections[number][0];
+const portfolioRelatedSections = [
+  ['/analysis', 'Atribuição'], ['/dividends', 'Dividendos'],
+  ['/performance', 'Desempenho'], ['/movements', 'Movimentos de caixa'],
+] as const;
 
 function portfolioSection(value: string | null) {
   return portfolioSections.find(([id]) => id === value)?.[0];
@@ -281,7 +285,10 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
     </header>
     <nav className="portfolio-subnav" aria-label="Secções da carteira">
       {portfolioSections.map(([id, label]) => <a key={id} href={sectionHref(id)}
-        aria-current={section === id ? 'page' : undefined} onClick={event => {
+        className={id === 'vendas' ? 'portfolio-desktop-sales' : undefined}
+        aria-current={section === id ? 'page' : undefined}
+        data-sales-active={id === 'posicoes' && section === 'vendas' ? 'true' : undefined}
+        onClick={event => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
           if (section !== id) {
@@ -289,10 +296,19 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
             window.history.pushState(null, '', event.currentTarget.href);
           }
         }}>{label}</a>)}
-      <Link className="portfolio-related-start" href={portfolioLink('/analysis', account, currency)}>Atribuição</Link>
-      <Link href={portfolioLink('/dividends', account, currency)}>Dividendos</Link>
-      <Link href={portfolioLink('/performance', account, currency)}>Desempenho</Link>
-      <Link href={portfolioLink('/movements', account, currency)}>Movimentos de caixa</Link>
+      <div className="portfolio-related-links">
+        {portfolioRelatedSections.map(([path, label]) => <Link key={path} href={portfolioLink(path, account, currency)}>{label}</Link>)}
+      </div>
+      <details className="portfolio-related-menu" onKeyDown={event => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return;
+        event.currentTarget.open = false;
+        event.currentTarget.querySelector('summary')?.focus();
+      }}>
+        <summary>Mais <span aria-hidden="true">⌄</span></summary>
+        <div>
+          {portfolioRelatedSections.map(([path, label]) => <Link key={path} href={portfolioLink(path, account, currency)}>{label}</Link>)}
+        </div>
+      </details>
     </nav>
     <div hidden={section !== 'resumo'}>
     <section className={'panel portfolio-summary' + (lastCloseOnly && !comparing ? ' portfolio-summary-compact' : '')} id="resumo">
@@ -392,6 +408,10 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
     {(account === 'demo' || account === 'aggregated') && accounts.some(item => item.id === 'demo') &&
       <p className="muted">Compra fictícia inicial: 1 AMD · 02/01/2026 · 223,47 USD.</p>}
     </div>
+    {(section === 'posicoes' || section === 'vendas') && <nav className="portfolio-position-nav" aria-label="Secções de posições">
+      <Link href={sectionHref('posicoes')} aria-current={section === 'posicoes' ? 'page' : undefined}>Abertas</Link>
+      <Link href={sectionHref('vendas')} aria-current={section === 'vendas' ? 'page' : undefined}>Vendas</Link>
+    </nav>}
     {section === 'posicoes' && <PortfolioPositions positions={positions} values={history?.positions}
       valuations={history?.position_valuations} account={account} accounts={accounts} currency={currency}
       hidden={privateView} error={positionsError} refresh={refresh}/>}

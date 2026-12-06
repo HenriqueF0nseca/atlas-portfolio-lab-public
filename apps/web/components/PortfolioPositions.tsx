@@ -103,11 +103,10 @@ export default function PortfolioPositions({positions, values, valuations, accou
 
   return <section className="panel portfolio-positions" id="posicoes">
     <div className="portfolio-section-heading">
-      <h2>Posições</h2>
+      <h2>Posições abertas{positions && !error && <span className="position-count"> {open.length}</span>}</h2>
       <Link className="portfolio-action" href={portfolioLink('/transactions', account, currency) + '#registar'}>＋ Adicionar transação</Link>
     </div>
     {error ? <p role="alert">{error}</p> : !positions ? <p role="status">A obter posições…</p> : <>
-      <h3>Posições abertas <span>{open.length}</span></h3>
       {open.length ? <table className="position-table">
         <colgroup><col className="position-asset-column"/><col/><col/><col/><col/><col/></colgroup>
         <thead><tr>{columns.map(([key, label]) =>
@@ -121,26 +120,20 @@ export default function PortfolioPositions({positions, values, valuations, accou
         <tbody>{open.map(row => <tr key={row.id}>
           <th scope="row" className="position-title">
             <PositionAssetLink id={row.id} name={row.name} account={account} currency={currency}/>
-            <details className="position-mobile-details">
-              <summary aria-label={'Detalhes de ' + row.id}>Detalhes</summary>
-              <dl><div><dt>Quantidade</dt><dd>{hidden ? '••••' : formatQuantity(row.position.quantity)}</dd></div>
+            <details className="position-valuation-details">
+              <summary aria-label={'Detalhes de ' + row.id}>Detalhes da posição</summary>
+              <dl className="position-mobile-costs"><div><dt>Quantidade</dt><dd>{hidden ? '••••' : formatQuantity(row.position.quantity)}</dd></div>
                 <div><dt>Custo médio</dt><dd>{amount(row.position.average_cost ?? undefined, row.position.currency, hidden)}</dd></div>
                 <div><dt>Custo total</dt><dd>{amount(row.position.cost, row.position.currency, hidden)}</dd></div></dl>
+              {row.valuation && <PositionValuationDetail valuation={row.valuation} hidden={hidden}/>}
+              {!hidden && <QuoteSummary className="position-secondary" observation={quotes[row.id]}/>}
             </details>
-            {row.valuation && <details className="position-valuation-details">
-              <summary aria-label={'Avaliação de ' + row.id}>Avaliação</summary>
-              <PositionValuationDetail valuation={row.valuation} hidden={hidden}/>
-            </details>}
           </th>
           <td className="position-quantity">{hidden ? '••••' : formatQuantity(row.position.quantity)}</td>
           <td className="position-average">{amount(row.position.average_cost ?? undefined, row.position.currency, hidden)}</td>
           <td className="position-cost">{amount(row.position.cost, row.position.currency, hidden)}</td>
           <td className="position-value">
             {amount(row.value, currency, hidden)}
-            {row.valuation && <small className="position-secondary">
-              {amount(row.valuation.price, row.valuation.local_currency, hidden)} por unidade · Fecho
-            </small>}
-            {!hidden && <QuoteSummary className="position-secondary" observation={quotes[row.id]}/>}
           </td>
           <td className={'position-profit ' + (hidden || !row.profit ? '' : row.profit < 0 ? 'portfolio-loss' : 'portfolio-gain')}>
             {amount(row.profit, currency, hidden, true)}
@@ -158,7 +151,7 @@ export default function PortfolioPositions({positions, values, valuations, accou
 function PositionValuationDetail({valuation, hidden}: {valuation: PositionValuation; hidden: boolean}) {
   const {fx} = valuation;
   return <dl>
-    <div><dt>Cotação de fecho</dt><dd>{amount(valuation.price, valuation.local_currency, hidden)}</dd></div>
+    <div><dt>Cotação de fecho por unidade</dt><dd>{amount(valuation.price, valuation.local_currency, hidden)}</dd></div>
     <div><dt>Data da cotação</dt><dd><time dateTime={valuation.price_date}>{dateFormat.format(Date.parse(valuation.price_date))}</time>
       {valuation.price_forward_filled && ' · Última disponível'}</dd></div>
     {valuation.market_cutoff && <div><dt>Horário de referência do mercado</dt>

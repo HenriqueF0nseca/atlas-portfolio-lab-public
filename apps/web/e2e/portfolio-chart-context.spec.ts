@@ -143,8 +143,14 @@ test('dashboard cards can be hidden, moved and restored after reloading', async 
   await page.getByRole('button', {name: 'Guardar resumo', exact: true}).click();
   const titles = page.locator('.portfolio-overview-cards > section > h2, .portfolio-overview-cards > section > .portfolio-section-heading > h2');
   await expect(titles).toHaveText(['Posições', 'Desempenho', 'Transações', 'Atribuição']);
-  await expect(page.getByRole('navigation', {name: 'Secções da carteira'})
-    .getByRole('link', {name: 'Vendas', exact: true})).toBeVisible();
+  const sections = page.getByRole('navigation', {name: 'Secções da carteira'});
+  if (page.viewportSize()!.width <= 560) {
+    await sections.getByRole('link', {name: 'Posições', exact: true}).click();
+    await expect(page.getByRole('navigation', {name: 'Secções de posições'}).getByRole('link', {name: 'Vendas'})).toBeVisible();
+    await sections.getByRole('link', {name: 'Resumo', exact: true}).click();
+  } else {
+    await expect(sections.getByRole('link', {name: 'Vendas', exact: true})).toBeVisible();
+  }
   await page.reload();
   await expect(titles).toHaveText(['Posições', 'Desempenho', 'Transações', 'Atribuição']);
   await page.getByText('Personalizar resumo', {exact: true}).click();

@@ -1,33 +1,34 @@
 :root {
-  --canvas: #111111;
-  --sidebar: #161616;
-  --panel: #1c1c1c;
-  --input: #252525;
-  --hover: #2d2d2d;
-  --border: #373737;
-  --border-strong: #828282;
-  --text: #ededed;
-  --text-strong: #fafafa;
-  --text-muted: #b6b6b6;
-  --accent: #d7d7d7;
-  --accent-surface: #343434;
-  --positive: #72c99b;
-  --negative: #f18d88;
-  --action: #efefef;
-  --action-text: #191919;
-  --warning-border: #9d6c52;
-  --warning-surface: #362822;
-  --warning-text: #f2c5a2;
-  --primary-surface: #3c3c3c;
+  --canvas: #f7f5fc;
+  --sidebar: #f0ebfb;
+  --panel: #fff;
+  --input: #faf8fe;
+  --hover: #ede5fa;
+  --border: #e0d8ed;
+  --border-strong: #8d7ba6;
+  --text: #30243d;
+  --text-strong: #20132e;
+  --text-muted: #625471;
+  --accent: #6537b5;
+  --accent-surface: #eee5fd;
+  --positive: #176345;
+  --negative: #9f2940;
+  --action: #6337b4;
+  --action-hover: #4f258f;
+  --action-text: #fff;
+  --warning-border: #a76e42;
+  --warning-surface: #fff5eb;
+  --warning-text: #78401c;
+  --primary-surface: #e7d8fc;
   --rail-width: 210px;
   --page-gutter: clamp(24px,3vw,48px);
-  --panel-radius: 9px;
+  --panel-radius: 14px;
   --type-page: clamp(25px,2.4vw,34px);
   --type-section: 15px;
   --type-data: 13px;
   --type-detail: 12px;
   --type-metric: clamp(23px,3vw,34px);
-  color-scheme: dark;
+  color-scheme: light;
   accent-color: var(--accent);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--canvas);
@@ -130,14 +131,14 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 
 .portfolio-dashboard h2 {font-size:var(--type-section);font-weight:700;margin:0}
 .portfolio-dashboard .panel {margin-top:14px;padding:16px}
-.portfolio-dashboard .portfolio-summary {background:var(--sidebar);padding:clamp(16px,2.4vw,28px);border-block-start-color:var(--border-strong)}
+.portfolio-dashboard .portfolio-summary {background:linear-gradient(165deg,var(--accent-surface),var(--panel) 220px);padding:clamp(16px,2.4vw,28px)}
 .portfolio-dashboard .portfolio-value {font-size:clamp(34px,4.7vw,57px);font-weight:700;color:var(--text-strong);margin:4px 0 7px;line-height:1.04;letter-spacing:-.055em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .portfolio-controls {display:flex;gap:5px;overflow-x:auto}
 .portfolio-dashboard button {border:0;background:transparent;color:var(--text-muted);padding:7px 12px;white-space:nowrap;font-size:13px}
 .portfolio-dashboard button[aria-pressed=true],.portfolio-dashboard button:hover {background:var(--hover);color:var(--text-strong)}
 .portfolio-section-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.portfolio-action {background:var(--text-strong);color:var(--action-text);border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700}
-.portfolio-action:hover {background:var(--action);color:var(--action-text)}
+.portfolio-action {background:var(--action);color:var(--action-text);border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700}
+.portfolio-action:hover {background:var(--action-hover);color:var(--action-text)}
 .portfolio-dashboard td,.portfolio-dashboard th {border-color:var(--border);padding:12px 4px}
 .portfolio-dashboard td:last-child,.portfolio-dashboard th:last-child {text-align:right}
 .portfolio-dashboard .muted,.portfolio-dashboard summary {color:var(--text-muted)}
@@ -160,7 +161,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-add-account[open] {flex-basis:100%}
 .portfolio-add-account form {max-width:440px;margin:8px 0}
 .portfolio-toolbar h1 {margin:0 auto 0 0}
-.portfolio-toolbar button {min-height:44px;border:1px solid var(--border-strong);background:transparent;color:var(--text)}
+.portfolio-toolbar button {min-height:44px;background:transparent;color:var(--accent)}
 .portfolio-overview-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
 .portfolio-dashboard .portfolio-overview-cards > section:not(.overview-card) {grid-column:1/-1;min-width:0;margin:0}
 .portfolio-sales > a {display:inline-flex;align-items:center;min-height:44px;font-size:13px}
@@ -169,21 +170,21 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .overview-card p {margin:0}
 .overview-card .overview-amounts {display:grid;gap:4px;margin:0;padding:0;list-style:none}
 .overview-card a {align-self:flex-start;display:flex;align-items:center;min-height:40px;margin-top:auto;color:var(--accent);font-size:13px}
-.portfolio-summary-metrics {display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 24px}
-.portfolio-headline {min-width:0;border-inline-start:2px solid var(--accent);padding-inline-start:14px}
+.portfolio-summary-metrics {display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+.portfolio-headline {min-width:0}
 .portfolio-headline h2 {color:var(--text-muted);font-size:13px;font-weight:600}
 .portfolio-period-change {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:13px;color:var(--text-muted)}
 .portfolio-period-change strong {font-size:15px;font-variant-numeric:tabular-nums}
-.portfolio-valuation-meta {display:grid;gap:5px;font-size:12px;color:var(--text-muted);padding-inline-start:14px;border-inline-start:1px solid var(--border)}
+.portfolio-valuation-meta {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:12px;color:var(--text-muted)}
 .portfolio-valuation-meta > time {color:var(--text);font-size:14px;font-weight:700}
 .portfolio-valuation-meta small {font-size:11px;line-height:1.4}
 .portfolio-valuation-meta small time {display:block}
-.portfolio-chart-toolbar {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 14px;margin-top:16px;padding:8px 0;border-block:1px solid var(--border)}
+.portfolio-chart-toolbar {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 14px;margin-top:20px}
 .portfolio-chart-periods {grid-column:1/-1}
 .portfolio-chart-toolbar button {min-height:36px;padding-inline:9px}
 .portfolio-chart-toolbar button[aria-pressed="true"] {color:var(--text-strong);background:var(--accent-surface);box-shadow:inset 0 0 0 1px var(--border-strong)}
-.portfolio-chart-toolbar > .portfolio-reference > button {border:1px solid var(--border-strong);color:var(--text)}
-.portfolio-source {margin:9px 0 0;padding-top:9px;border-top:1px solid var(--border);font-size:12px}
+.portfolio-chart-toolbar > .portfolio-reference > button {color:var(--accent)}
+.portfolio-source {margin:9px 0 0;font-size:12px}
 .portfolio-chart-coverage {margin:8px 0 0;color:var(--text-muted);font-size:12px}
 .portfolio-reference {display:contents}
 .portfolio-reference-result {grid-column:1/-1;padding:12px 0;border-top:1px solid var(--border)}
@@ -197,7 +198,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-reference-dialog li input {width:auto;accent-color:var(--accent)}
 .portfolio-reference-selection {margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}
 .portfolio-reference-selection > span {font-size:13px;margin-right:6px}
-.portfolio-reference-selection .portfolio-action {background:var(--text-strong);color:var(--action-text);display:block;margin-top:12px}
+.portfolio-dashboard .portfolio-reference-selection .portfolio-action {background:var(--action);color:var(--action-text);display:block;margin-top:12px}
 .portfolio-gain {color:var(--positive)}
 .portfolio-loss {color:var(--negative)}
 .portfolio-chart-space {min-height:280px;display:flex;align-items:center}
@@ -206,11 +207,11 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-close-note span {color:var(--text-muted);font-size:12px}
 .portfolio-intraday {width:100%;min-width:0}
 .portfolio-subnav {display:flex;gap:3px;overflow:auto;margin-top:12px;padding:4px 0 6px;border-bottom:1px solid var(--border)}
-.portfolio-subnav a {display:flex;align-items:center;min-height:44px;padding:6px 11px;white-space:nowrap;font-size:13px;color:var(--text-muted);border-radius:999px;border:1px solid transparent}
+.portfolio-subnav a,.portfolio-related-menu summary {display:flex;align-items:center;min-height:44px;padding:6px 11px;white-space:nowrap;font-size:13px;color:var(--text-muted);border-radius:999px;border:1px solid transparent}
 .portfolio-subnav a:hover,.portfolio-subnav a:focus-visible {color:var(--text-strong);background:var(--input)}
-.portfolio-subnav a[aria-current="page"] {color:var(--text-strong);border-color:var(--border-strong);background:var(--accent-surface);font-weight:650}
-.portfolio-subnav .portfolio-related-start {position:relative;margin-inline-start:10px}
-.portfolio-related-start::before {content:"";position:absolute;inset-inline-start:-7px;top:30%;height:40%;border-inline-start:1px solid var(--border)}
+.portfolio-subnav a[aria-current="page"] {color:var(--accent);background:var(--accent-surface);font-weight:700}
+.portfolio-related-links {display:flex;gap:3px;align-items:center;margin-inline-start:8px;padding-inline-start:8px;border-inline-start:1px solid var(--border)}
+.portfolio-related-menu,.portfolio-position-nav {display:none}
 @media (forced-colors:active) {
   .portfolio-subnav a[aria-current="page"] {border-color:Highlight}
   .portfolio-chart-toolbar button[aria-pressed="true"] {outline:1px solid Highlight;outline-offset:-3px}
@@ -253,8 +254,8 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-instrument-label {display:grid;gap:3px;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .portfolio-instrument-label small {font-size:11px;color:var(--text-muted)}
 .portfolio-initial {display:grid;place-items:center;flex:none;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:7px;width:32px;height:32px;font-size:13px;font-weight:700}
-.portfolio-positions h3 {margin:8px 0;font-size:13px}
-.portfolio-positions h3 span,.portfolio-closed summary span {margin-left:6px;color:var(--text-muted);font-size:12px}
+.position-count,.portfolio-closed summary span {margin-left:6px;color:var(--text-muted);font-size:12px}
+.portfolio-section-heading .portfolio-action {display:inline-flex;align-items:center;min-height:44px;padding-inline:12px}
 .position-table {table-layout:fixed;font-variant-numeric:tabular-nums}
 .position-asset-column {width:36%}
 .portfolio-dashboard .position-table th,.portfolio-dashboard .position-table td {padding:10px 4px;vertical-align:top}
@@ -264,9 +265,10 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-dashboard .position-table td {white-space:normal;overflow-wrap:anywhere}
 .position-secondary {display:block;margin-top:3px;font-size:11px;line-height:1.35;color:var(--text-muted)}
 .portfolio-dashboard .position-table th button {padding:4px;min-height:32px;white-space:normal}
-.position-mobile-details {display:none}
+.position-valuation-details .position-mobile-costs {display:none}
+.position-valuation-details:not(:has(dl:not(.position-mobile-costs),.position-secondary)) {display:none}
 .position-valuation-details {font-size:12px;font-weight:400;white-space:normal;overflow-wrap:anywhere}
-.portfolio-dashboard .position-valuation-details summary {min-height:44px;align-content:center}
+.portfolio-dashboard .position-valuation-details summary {min-height:44px;align-content:center;margin:0;color:var(--accent)}
 .position-valuation-details dl {display:grid;gap:7px;margin:0 0 6px}
 .position-valuation-details dt {color:var(--text-muted)}
 .position-valuation-details dd {margin:2px 0 0}
@@ -300,6 +302,11 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .dividend-totals dd {display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0;font-size:var(--type-metric);font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .dividend-totals small {color:var(--text-muted);font-size:11px}
 .dividend-totals .dividend-total-empty {color:var(--text-muted)}
+.dividend-overview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:18px;margin-block:0 20px}
+.dividend-overview > div {display:grid;align-content:start;min-width:0;gap:4px;background:var(--input);border-radius:var(--panel-radius);padding:14px}
+.dividend-overview .dividend-totals {margin:0;padding:0;background:transparent;border:0}
+.dividend-overview > div > small {color:var(--text-muted);overflow-wrap:anywhere}
+.dividend-overview .dividend-overview-link {width:max-content;min-height:44px;padding-inline:0;color:var(--accent);background:transparent;border-color:transparent;text-align:left;font-size:13px}
 .dividend-months {container-type:inline-size;margin:16px 0}
 .dividend-month-heading {margin-bottom:10px;font-size:13px}
 .dividend-year-note {margin:0 0 8px}
@@ -459,7 +466,11 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .transactions-page .market-heading h1 {margin:6px 0}
 .transactions-page .market-actions .button {display:inline-flex;align-items:center;min-height:44px;padding:7px 10px;font-size:13px}
 .transactions-page .ledger-account-picker {margin-block:8px 12px}
-.ledger-full .portfolio-ledger-filters {display:grid;grid-template-columns:minmax(130px,2fr) repeat(3,minmax(115px,1fr));align-items:end;gap:8px 10px}
+.ledger-full .portfolio-ledger-filters {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px 10px}
+.ledger-filter-options {display:contents}
+.ledger-filter-options > summary {min-height:44px;align-content:center;margin:0;padding-inline:10px;color:var(--accent)}
+.ledger-filter-options:not([open]) > .ledger-filter-fields {display:none}
+.ledger-filter-fields {grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:8px 10px;align-items:end}
 .ledger-full .portfolio-ledger-filters input,.ledger-full .portfolio-ledger-filters select {min-height:44px}
 .ledger-full .portfolio-ledger-filters label,.ledger-full .portfolio-ledger-filters input,.ledger-full .portfolio-ledger-filters select {min-width:0}
 .ledger-full .portfolio-ledger-filters button {justify-self:start;padding:8px 10px;font-size:13px}
@@ -556,9 +567,6 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .cash-months h3 span {margin-left:6px;color:var(--text-muted);font-size:12px}
 .cash-months dl {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0}
 .cash-net {font-weight:700}
-@media (max-width:1000px) {
-  .ledger-full .portfolio-ledger-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
-}
 @media (max-width:760px) {
   .allocation-layout {grid-template-columns:minmax(0,1fr)}
   .cash-months dl {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -581,8 +589,6 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .portfolio-chart-toolbar .portfolio-reference > button {justify-self:start}
   .performance-metrics {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .performance-metrics dd {font-size:clamp(19px,5.5vw,26px)}
-  .performance-filters > label {flex:1 1 112px;min-width:0}
-  .performance-filters > label select {width:100%}
   .performance-period {flex-basis:100%}
 }
 
@@ -602,7 +608,8 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .performance-options {margin:0}
 .performance-options summary {display:flex;align-items:center;min-height:44px;margin:0}
 .performance-options[open] {flex-basis:100%}
-.performance-options-fields {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;max-width:480px}
+.performance-options-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:8px;max-width:580px}
+.performance-options-fields label {min-width:0}
 .performance-options-fields select {width:100%;min-height:44px}
 @media(max-width:800px) {
   .portfolio-chart-space {min-height:245px}
@@ -617,19 +624,29 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .position-table colgroup,.position-table .position-quantity,.position-table .position-average,.position-table .position-cost {display:none}
   .position-table .position-title {width:50%}
   .position-table .position-value,.position-table .position-profit {width:25%}
-  .position-mobile-details {display:block;margin:3px 0 0;text-align:left;font-weight:400}
-  .portfolio-dashboard .position-mobile-details summary {display:inline-block;margin:0;padding:12px 4px;font-size:12px;text-decoration:underline;text-underline-offset:3px}
-  .position-mobile-details dl {display:grid;gap:6px;margin:0 0 6px;white-space:normal;font-size:12px}
-  .position-mobile-details dd {margin:2px 0 0}
+  .position-valuation-details:not(:has(dl:not(.position-mobile-costs),.position-secondary)) {display:block}
+  .position-valuation-details .position-mobile-costs {display:grid}
+  .position-valuation-details summary {width:100%}
+  .portfolio-instrument-label strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+}
+@media (max-width:980px) {
+  .portfolio-subnav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;overflow:visible}
+  .portfolio-subnav a,.portfolio-subnav summary {justify-content:center;min-height:48px;padding-inline:3px;white-space:normal;
+    text-align:center;font-size:12px;line-height:1.15;overflow-wrap:anywhere}
+  .portfolio-subnav .portfolio-desktop-sales,.portfolio-related-links {display:none}
+  .portfolio-subnav a[data-sales-active="true"] {color:var(--accent);background:var(--accent-surface);font-weight:700}
+  .portfolio-related-menu {display:block;position:relative}
+  .portfolio-related-menu summary {gap:4px;margin:0}
+  .portfolio-related-menu[open] summary {background:var(--accent-surface);color:var(--accent)}
+  .portfolio-related-menu > div {position:absolute;z-index:4;inset:calc(100% + 4px) 0 auto auto;width:190px;padding:6px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 20px #23123622}
+  .portfolio-related-menu > div a {justify-content:flex-start;padding-inline:12px;text-align:start}
+  .portfolio-position-nav {display:flex;gap:6px;margin-top:8px;font-size:13px}
+  .portfolio-position-nav a {min-height:44px;align-content:center;border-radius:999px}
+  .portfolio-position-nav a[aria-current="page"] {background:var(--accent-surface);color:var(--accent);font-weight:700}
 }
 @media (max-width:560px) {
   main:has(.portfolio-dashboard) .atlas-header {margin-bottom:8px}
   .portfolio-page-heading {gap:6px}
-  .portfolio-subnav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;overflow:visible}
-  .portfolio-subnav a {justify-content:center;min-height:48px;padding-inline:3px;white-space:normal;
-    text-align:center;font-size:12px;line-height:1.15;overflow-wrap:anywhere}
-  .portfolio-subnav .portfolio-related-start {margin-inline-start:0}
-  .portfolio-related-start::before {content:none}
   .portfolio-context {display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,.7fr) 44px;column-gap:8px}
   .portfolio-context > label:first-child {width:auto}
   .portfolio-add-account summary {display:grid;place-items:center;min-height:44px;padding:0;border:1px solid var(--border-strong);border-radius:999px;font-size:20px}
@@ -638,8 +655,6 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .portfolio-add-account[open] summary {width:44px}
   .portfolio-context select,.portfolio-chart-toolbar button {min-height:44px}
   .portfolio-dashboard .portfolio-summary {padding-inline:12px}
-  .portfolio-headline {padding-inline-start:9px}
-  .portfolio-valuation-meta {padding-inline-start:11px}
   .portfolio-dashboard .portfolio-summary-compact {margin-top:8px;padding-block:10px}
   .portfolio-summary-compact .portfolio-value {margin-block:4px;font-size:30px}
   .portfolio-summary-compact .portfolio-summary-metrics {gap:6px}
@@ -652,7 +667,6 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .portfolio-summary-compact > details > summary {margin:0;min-height:36px;display:flex;align-items:center}
   .portfolio-dashboard .portfolio-positions {margin-top:8px;padding:12px}
   .portfolio-positions .portfolio-section-heading {margin-bottom:6px}
-  .portfolio-positions h3 {margin-block:5px}
   .portfolio-dashboard .position-table thead th {padding-block:7px}
   .portfolio-valuation-meta small time {display:inline}
   .portfolio-chart-toolbar {grid-template-columns:minmax(0,1fr);gap:4px}

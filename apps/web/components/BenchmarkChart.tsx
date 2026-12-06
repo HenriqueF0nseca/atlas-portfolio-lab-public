@@ -36,7 +36,7 @@ export default function BenchmarkChart({series, selection}: {series: BenchmarkSe
     chart.setOption({
       useUTC: true,
       animation: false,
-      color: ['#e8c28a', '#72c99b', '#e99175', '#b8b971', '#d998bd', '#c2c0b9'],
+      color: ['#6940c4', '#087463', '#a3401c', '#505899', '#a0276f', '#4b596a'],
       tooltip: {...tooltip, valueFormatter: (value: unknown) => chartAmount(Number(Array.isArray(value) ? value[1] : value)),
         axisPointer: {label: {formatter: ({value}: {value: string | number}) => chartDate(typeof value === 'string' ? Date.parse(value) : value)}}},
       grid: {left: 50, right: 16, top: 44, bottom: 35},

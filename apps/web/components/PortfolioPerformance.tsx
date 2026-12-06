@@ -152,22 +152,22 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
             start={requestedStart ?? cutoff} end={requestedEnd ?? last?.date ?? today} today={today}
             onApply={(start, end) => {update({period: undefined, start, end}); setComparing(false);}}/>
         </details>
-        <details className="performance-options">
-          <summary>Conta e moeda · {currency}</summary>
+        <details className="performance-options" open={total || undefined}>
+          <summary>Opções de avaliação · {currency}</summary>
           <div className="performance-options-fields">
             <AccountSelect value={selectedAccount} accounts={accounts} onChange={value => {update({account: value}); setComparing(false);}}/>
             <label>Moeda de avaliação<select value={currency} onChange={event => {update({currency: event.target.value}); setComparing(false);}}>
               {displayCurrencies.map(unit => <option key={unit}>{unit}</option>)}
             </select></label>
+            <label>Âmbito<select value={total ? 'total' : 'securities'} onChange={event => {
+              update({scope: event.target.value === 'total' ? 'total' : undefined});
+              setComparing(false);
+            }}>
+              <option value="securities">Carteira de títulos</option>
+              <option value="total">Património total</option>
+            </select></label>
           </div>
         </details>
-        <label>Âmbito<select value={total ? 'total' : 'securities'} onChange={event => {
-          update({scope: event.target.value === 'total' ? 'total' : undefined});
-          setComparing(false);
-        }}>
-          <option value="securities">Carteira de títulos</option>
-          <option value="total">Património total</option>
-        </select></label>
       </div>
       {accountError && <p className="muted" role="status">{accountError}</p>}
       {!validRange ? <ViewState kind="error" title="Intervalo inválido"><p>Indique duas datas ordenadas dentro de 3660 dias, até hoje.</p></ViewState> :

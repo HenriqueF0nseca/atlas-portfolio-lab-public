@@ -27,6 +27,54 @@ type Dividend = {
 type Calendar = {data: Dividend[]; monthly?: MonthlyDividends;
   source: string; unavailable: string[]; stale: boolean};
 
+function DividendOverview({account, year, currentYear, hidden, showView}: {
+  account: string; year: number; currentYear: number; hidden: boolean;
+  showView: (view: 'received' | 'projection') => void;
+}) {
+  type Scheduled = {instrument: string; payment_date: string | null};
+  type Forecast = {scheduled?: Scheduled[]; stale?: boolean; calendar_unavailable?: string[]};
+  const [paid, setPaid] = useState<{totals?: Record<string, string>; failed?: boolean}>();
+  const [forecast, setForecast] = useState<Forecast & {failed?: boolean}>();
+  useEffect(() => {
+    let active = true;
+    const root = 'portfolios/' + encodeURIComponent(account) + '/';
+    const range = new URLSearchParams({start: year + '-01-01'});
+    if (year < currentYear) range.set('end', year + '-12-31');
+    api(root + 'dividend-payments?' + range).then(data => {if (active) setPaid(data);})
+      .catch(() => {if (active) setPaid({failed: true});});
+    api(root + 'dividend-projection').then(data => {if (active) setForecast(data);})
+      .catch(() => {if (active) setForecast({failed: true});});
+    return () => {active = false;};
+  }, [account, year, currentYear]);
+  const today = new Date().toLocaleDateString('sv-SE', {timeZone: 'Europe/Lisbon'});
+  const upcoming = (forecast?.scheduled ?? []).flatMap(event =>
+    event.payment_date && event.payment_date >= today
+      ? [{instrument: event.instrument, date: event.payment_date}] : [])
+    .sort((left, right) => left.date.localeCompare(right.date));
+  const next = upcoming[0];
+  const instruments = next ? [...new Set(upcoming.filter(event => event.date === next.date).map(event => event.instrument))] : [];
+  return <section className="dividend-overview" aria-label="Resumo de dividendos">
+    <div>
+      <DividendTotals title={'Total líquido recebido em ' + year} totals={paid?.totals} hidden={hidden}/>
+      {!paid ? <small>A obter pagamentos…</small> : paid.failed ? <small>Pagamentos indisponíveis.</small> :
+        !Object.keys(paid.totals ?? {}).length && <small>Sem pagamentos registados.</small>}
+      <button type="button" className="dividend-overview-link" onClick={() => showView('received')}>Ver recebidos</button>
+    </div>
+    <div>
+      <dl className="dividend-totals">
+        <dt>Próximo pagamento anunciado</dt>
+        <dd>{next ? <strong><time dateTime={next.date}>{dividendDate(next.date)}</time></strong> : '—'}</dd>
+      </dl>
+      {next && <small>{instruments.join(', ')} · EODHD</small>}
+      {!forecast ? <small>A obter anúncios…</small> : forecast.failed ? <small>Calendário indisponível.</small> :
+        !next && <small>Sem datas futuras anunciadas na fonte.</small>}
+      {!!forecast?.calendar_unavailable?.length && <small>Cobertura parcial.</small>}
+      {forecast?.stale && <small>Dados em cache desatualizados.</small>}
+      <button type="button" className="dividend-overview-link" onClick={() => showView('projection')}>Ver previsão</button>
+    </div>
+  </section>;
+}
+
 export default function PortfolioDividends({hidden: hiddenLocally = false, account = 'aggregated', currency}: {
   hidden?: boolean; account?: string; currency?: string;
 }) {
@@ -109,6 +157,8 @@ export default function PortfolioDividends({hidden: hiddenLocally = false, accou
     <PageHeading title="Dividendos" back={portfolioLink('/portfolio', account, currency)}/>
     <AccountRouteSelect account={account} route="/dividends" currency={currency}/>
     <section className="panel dividend-calendar" id="dividendos">
+      {mode === 'history' && month === undefined && <DividendOverview key={account + ':' + year} account={account} year={year}
+        currentYear={currentYear} hidden={hidden} showView={view => update({view, month: undefined})}/>}
       <div className="dividend-toolbar">
       <div className="dividend-views" role="group" aria-label="Vista dos dividendos">
         <button aria-pressed={mode === 'history'} onClick={() => update({view: 'history', month: undefined})}>Histórico estimado</button>

@@ -26,19 +26,24 @@ test('focus survives forced colors and contrast meets the control threshold', as
   await page.goto('/transactions');
   const colors = await page.evaluate(() => {
     const variables = getComputedStyle(document.documentElement);
-    return ['--text', '--text-muted', '--accent', '--border-strong', '--input', '--panel']
+    return ['--text', '--text-muted', '--accent', '--border-strong', '--input', '--panel',
+      '--action', '--action-text', '--positive', '--negative']
       .map(name => variables.getPropertyValue(name).trim());
   });
   const luminance = (hex: string) => {
-    const channels = hex.match(/[a-f0-9]{2}/gi)!.map(channel => Number.parseInt(channel, 16) / 255)
+    const digits = hex.slice(1);
+    const expanded = digits.length === 3 ? [...digits].map(digit => digit.repeat(2)).join('') : digits;
+    const channels = expanded.match(/../g)!.map(channel => Number.parseInt(channel, 16) / 255)
       .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
     return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
   };
-  const [text, muted, accent, border, input, panel] = colors.map(luminance);
-  expect((text + 0.05) / (panel + 0.05)).toBeGreaterThanOrEqual(4.5);
-  expect((muted + 0.05) / (panel + 0.05)).toBeGreaterThanOrEqual(4.5);
-  expect((accent + 0.05) / (panel + 0.05)).toBeGreaterThanOrEqual(3);
-  expect((border + 0.05) / (input + 0.05)).toBeGreaterThanOrEqual(3);
+  const [text, muted, accent, border, input, panel, action, actionText, positive, negative] = colors.map(luminance);
+  const contrast = (left: number, right: number) => (Math.max(left, right) + 0.05) / (Math.min(left, right) + 0.05);
+  for (const foreground of [text, muted, accent, positive, negative]) {
+    expect(contrast(foreground, panel)).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(contrast(actionText, action)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(border, input)).toBeGreaterThanOrEqual(3);
   await page.emulateMedia({forcedColors: 'active', reducedMotion: 'reduce'});
   const trigger = page.getByRole('link', {name: 'Adicionar transação', exact: true});
   await trigger.press('Enter');
@@ -147,11 +152,13 @@ test.describe('numeric entry with touch enabled', () => {
   });
 });
 
-for (const width of [320, 390, 768, 1280]) {
+for (const width of [320, 390, 768, 894, 1280]) {
 test(`layouts handle dense positions and mixed currencies at ${width}px`, async ({page}, info) => {
   test.skip(info.project.name !== (width < 500 ? 'mobile' : 'desktop'), 'Um projeto por largura');
   await page.setViewportSize({width, height: width < 500 ? 844 : 900});
-  const capture = (name: string) => page.screenshot({path: info.outputPath(name + '.png'), animations: 'disabled'});
+  const capture = (name: string) => page.screenshot({
+    path: info.outputPath(name + '.png'), animations: 'disabled', style: 'nextjs-portal {display:none}',
+  });
   let positionsUnavailable = false;
   await page.route('**/api/v1/**', route => {
     const url = new URL(route.request().url());
@@ -182,6 +189,12 @@ test(`layouts handle dense positions and mixed currencies at ${width}px`, async 
         {date: iso('11-02'), factor: '0.98'}, {date: iso('11-03'), factor: '0.98'}],
     }});
     if (path.endsWith('/dividend-payments')) return route.fulfill({json: {data: [], totals: {USD: '6.31', EUR: '2.15'}}});
+    if (path.endsWith('/dividend-projection')) return route.fulfill({json: {scheduled: [
+      {instrument: 'PAST.US', payment_date: (year - 1) + '-01-01'},
+      {instrument: 'UNDATED.US', payment_date: null},
+      {instrument: 'LATER.US', payment_date: (year + 1) + '-02-01'},
+      {instrument: 'NEXT.US', payment_date: (year + 1) + '-01-01'},
+    ]}});
     if (path.endsWith('/transactions/page')) {
       const rows = assets.map((asset, index) => ({
         id: asset.id, instrument_id: asset.id, date: index > 0 && index < 7 ? iso('05-14') : iso('09-10'), side: index % 2 ? 'SELL' : 'BUY',
@@ -213,11 +226,22 @@ test(`layouts handle dense positions and mixed currencies at ${width}px`, async 
   await expect(page.getByText('Avaliação com o último fecho disponível', {exact: true})).toBeVisible();
   await expect(page.locator('#resumo .chart')).toHaveCount(0);
   const sections = page.getByRole('navigation', {name: 'Secções da carteira'});
-  if (width <= 390) {
+  if (width <= 980) {
+    await expect(sections.getByRole('link')).toHaveCount(3);
     for (const link of await sections.getByRole('link').all()) {
       await expect(link).toBeInViewport({ratio: 1});
       expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(48);
     }
+    const more = sections.locator('.portfolio-related-menu summary');
+    await expect(more).toHaveAccessibleName('Mais');
+    expect((await more.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+    await more.press('Enter');
+    await expect(sections.getByRole('link', {name: 'Dividendos'})).toHaveAttribute('href', '/dividends?account=demo');
+    await expect(sections.getByRole('link')).toHaveCount(7);
+    const dividends = sections.getByRole('link', {name: 'Dividendos'});
+    await dividends.press('Escape');
+    await expect(more).toBeFocused();
+    await expect(sections.getByRole('link')).toHaveCount(3);
   }
   await noOverflow();
   await capture('carteira');
@@ -272,15 +296,19 @@ test(`layouts handle dense positions and mixed currencies at ${width}px`, async 
   await noOverflow();
 
   await page.goto('/dividends?account=demo');
+  const dividendSummary = page.getByRole('region', {name: 'Resumo de dividendos'});
+  await expect(dividendSummary.locator('dd')).toHaveCount(3);
+  await expect(dividendSummary.getByText('NEXT.US · EODHD')).toBeVisible();
+  await expect(dividendSummary.getByText(/PAST.US|UNDATED.US|LATER.US/)).toHaveCount(0);
+  await capture('dividendos');
   await expect(page.locator('.dividend-month-grid')).toHaveCount(1);
   await expect(page.locator('.dividend-month[data-has-amount="true"]')).toHaveCount(1);
   await page.getByRole('button', {name: /maio.*com valores/i}).click();
-  await expect(page.locator('.dividend-totals dd')).toHaveCount(2);
+  await expect(page.locator('.dividend-calendar > .dividend-totals dd')).toHaveCount(2);
   await noOverflow();
-  await capture('dividendos');
   await page.getByRole('button', {name: 'Ano anterior'}).click();
   await expect(page.getByText('Sem eventos disponíveis para o período.')).toBeVisible();
-  await expect(page.locator('.dividend-totals, .dividend-month-grid')).toHaveCount(0);
+  await expect(page.locator('.dividend-calendar > .dividend-totals, .dividend-month-grid')).toHaveCount(0);
   await capture('dividendos-sem-eventos');
 
   await page.goto('/portfolio?account=empty&secao=posicoes');
