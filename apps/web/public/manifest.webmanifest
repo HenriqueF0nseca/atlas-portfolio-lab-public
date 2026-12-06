@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Atlas Portfolio Lab",
+  "short_name": "Atlas",
+  "lang": "pt-PT",
+  "start_url": "/portfolio",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f5fc",
+  "theme_color": "#4b2785",
+  "icons": [
+    { "src": "/atlas-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/atlas-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

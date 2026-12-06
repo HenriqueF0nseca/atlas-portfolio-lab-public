@@ -9,6 +9,7 @@ const hop = new Set(['connection','keep-alive','proxy-authenticate','proxy-autho
 const hash = text => createHash('sha256').update(text).digest();
 const accessPaths = new Set(['/entrar', '/convite', '/registar', '/recuperar', '/convites', '/acesso',
   '/acesso/recuperacao', '/acesso/utilizadores', '/sair']);
+const installAssets = new Set(['/manifest.webmanifest', '/atlas-192.png', '/atlas-512.png']);
 const sessionCookie = /(?:^|;\s*)__Host-atlas_session=[A-Za-z0-9_-]{43}(?:;|$)/;
 
 function upstreamOrigin(value) {
@@ -71,8 +72,9 @@ export function createPreviewServer({username,password,nextOrigin,apiOrigin,owne
     const account = accounts.find(entry => timingSafeEqual(presented, entry.expected) && Date.now() < entry.expiresAt);
     if(!request.url?.startsWith('/')||request.url.startsWith('//')||request.url.includes('\\')) return finish(400,'Caminho inválido.');
     const accessPage = invites && accessPaths.has(request.url.split('?')[0]);
+    const installAsset = (request.method === 'GET' || request.method === 'HEAD') && installAssets.has(request.url.split('?')[0]);
     const hasSession = invites && sessionCookie.test(request.headers.cookie || '');
-    if (!account && !accessPage && !hasSession) {
+    if (!account && !accessPage && !hasSession && !installAsset) {
       if (!publicSignup) return finish(401,'Acesso privado ao Atlas Portfolio Lab.',{'WWW-Authenticate':'Basic realm="Atlas Portfolio Lab", charset="UTF-8"'});
       if (!request.url.startsWith('/api/') && !request.url.startsWith('/_next/') && ['GET','HEAD'].includes(request.method)) {
         return finish(303, 'Entrar no Atlas.', {Location: '/entrar'});

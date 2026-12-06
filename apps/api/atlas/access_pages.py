@@ -54,12 +54,13 @@ def page(title, contents, *, status=200):
     nonce = token_urlsafe(16)
     return HTMLResponse(f"""<!doctype html><html lang="pt-PT"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/atlas-192.png">
 <title>{title} · Atlas</title><style nonce="{nonce}">{STYLE}</style></head>
 <body><main><p class="brand">Atlas Portfolio Lab</p><h1>{title}</h1>{contents}</main>
 <script nonce="{nonce}">{PAGE_SCRIPT}</script></body></html>""", status_code=status, headers={
         'Cache-Control': 'no-store',
         'Content-Security-Policy': f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
-                                   "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+                                   "manifest-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         'Referrer-Policy': 'same-origin',
     })
 

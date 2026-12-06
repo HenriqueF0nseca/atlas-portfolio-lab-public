@@ -57,6 +57,12 @@ test('public signup redirects anonymous browsers, keeps the API private and forw
   assert.equal(denied.status, 401);
   assert.equal(denied.headers.get('www-authenticate'), null);
   assert.deepEqual(await denied.json(), {detail:'Entra no Atlas para continuar.'});
+  for (const path of ['/manifest.webmanifest', '/atlas-192.png', '/atlas-512.png']) {
+    assert.deepEqual(await (await fetch(base + path)).json(), {path});
+    assert.equal((await fetch(base + path, {method:'HEAD'})).status, 200);
+    assert.equal((await fetch(base + path, {method:'POST'})).status, 401);
+  }
+  assert.equal((await fetch(base + '/atlas-192.png/extra', {redirect:'manual'})).status, 303);
   assert.equal((await fetch(base + '/registar',{method:'POST',headers:{Origin:'https://unrelated.example'}})).status,403);
   assert.deepEqual(await (await fetch(base + '/registar')).json(), {path:'/registar'});
   const authorization = 'Basic ' + Buffer.from('atlas:artificial-test-password-123').toString('base64');
