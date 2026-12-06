@@ -9,7 +9,7 @@ const hop = new Set(['connection','keep-alive','proxy-authenticate','proxy-autho
 const hash = text => createHash('sha256').update(text).digest();
 const accessPaths = new Set(['/entrar', '/convite', '/registar', '/recuperar', '/convites', '/acesso',
   '/acesso/recuperacao', '/acesso/utilizadores', '/sair']);
-const installAssets = new Set(['/manifest.webmanifest', '/atlas-192.png', '/atlas-512.png']);
+const installAssets = new Set(['/manifest.webmanifest', '/atlas-192.png', '/atlas-512.png', '/atlas-notifications.js']);
 const sessionCookie = /(?:^|;\s*)__Host-atlas_session=[A-Za-z0-9_-]{43}(?:;|$)/;
 
 function upstreamOrigin(value) {

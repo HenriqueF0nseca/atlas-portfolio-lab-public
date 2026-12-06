@@ -5,6 +5,7 @@ import {useEffect, useState} from 'react';
 import {api} from './api';
 import {chartDate} from './chartPresentation';
 import {dividendMoney} from './DividendPresentation';
+import {notifyDevice} from './deviceNotifications';
 
 type Rule = {direction: 'above' | 'below'; threshold: string; currency: string; met: boolean | null};
 type Observation = {price: string; as_of: string};
@@ -39,10 +40,13 @@ export default function PriceAlertMonitor() {
             previous.set(key, rule.met);
           }
         }
-        if (added.length) setHits(current => {
-          const known = new Set(current.map(hit => hit.key));
-          return [...added.filter(hit => !known.has(hit.key)), ...current].slice(0, 20);
-        });
+        if (added.length) {
+          void notifyDevice('price');
+          setHits(current => {
+            const known = new Set(current.map(hit => hit.key));
+            return [...added.filter(hit => !known.has(hit.key)), ...current].slice(0, 20);
+          });
+        }
         if (!report.data.length && !cursor) setStatus('Sem limites de preço guardados.');
         else if (report.data.length && report.data.every(item => !['available', 'last_close'].includes(item.status))) {
           setStatus('Sem cotações utilizáveis no último grupo verificado.');

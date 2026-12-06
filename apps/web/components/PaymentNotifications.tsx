@@ -5,6 +5,8 @@ import {useEffect, useState} from 'react';
 import {api} from './api';
 import {dividendDate, dividendMoney, dividendPaymentHref} from './DividendPresentation';
 import PageHeading from './PageHeading';
+import DeviceNotificationSettings from './DeviceNotificationSettings';
+import {notifyDevice} from './deviceNotifications';
 
 type Notice = {payment_id: string; instrument_id: string; payment_date: string; currency: string;
   amount: string; created_at: string; read_at: string | null};
@@ -24,7 +26,10 @@ export default function PaymentNotifications() {
         const preference = await api('notifications/preferences', options);
         if (controller.signal.aborted) return;
         setEnabled(preference.payments);
-        if (preference.payments) await api('notifications/refresh', {...options, method: 'POST'});
+        if (preference.payments) {
+          const result = await api('notifications/refresh', {...options, method: 'POST'});
+          if (!controller.signal.aborted && result.inserted > 0) void notifyDevice('dividend');
+        }
         const result = await api('notifications', options);
         if (!controller.signal.aborted) setNotices(result.data);
       } catch (failure) {
@@ -68,6 +73,7 @@ export default function PaymentNotifications() {
 
   return <>
     <PageHeading title="Notificações" back="/portfolio"/>
+    <DeviceNotificationSettings/>
     <section className="panel">
       <h2>Dividendos registados</h2>
       <p className="muted">Ao abrir esta página, o Atlas procura pagamentos com data nos últimos 90 dias e cria um aviso por pagamento registado.</p>

@@ -5,6 +5,7 @@ import {api} from './api';
 import {dividendMoney} from './DividendPresentation';
 import {readXtbCashFile, xtbCashCsv} from './xtbImport';
 import XtbBalanceReview from './XtbBalanceReview';
+import {notifyDevice} from './deviceNotifications';
 
 const labels: Record<string, string> = {OPENING: 'Saldo de abertura', STATEMENT: 'Saldo do extrato',
   DEPOSIT: 'Depósito', WITHDRAWAL: 'Levantamento'};
@@ -62,8 +63,10 @@ export default function CashImport({account, onSaved}: {account: string; onSaved
       const preview = await api(path + '/preview', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({csv})});
       setCurrent({csv, preview, lines});
+      if (preview.issues.length) void notifyDevice('import');
     } catch (failure) {
       setError((failure as Error).message);
+      void notifyDevice('import');
     } finally {
       setBusy(false);
     }
@@ -81,6 +84,7 @@ export default function CashImport({account, onSaved}: {account: string; onSaved
       onSaved();
     } catch (failure) {
       setError((failure as Error).message);
+      void notifyDevice('import');
     } finally {
       setBusy(false);
     }

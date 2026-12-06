@@ -1,5 +1,24 @@
 import {expect, test} from '@playwright/test';
 
+test('device notification categories are saved only after confirmation', async ({page, context, browserName}) => {
+  test.skip(browserName !== 'chromium', 'Permission automation for this flow uses Chromium.');
+  await context.grantPermissions(['notifications']);
+  await page.route('**/api/v1/notifications/preferences', route => route.fulfill({json: {payments: false}}));
+  await page.route('**/api/v1/notifications', route => route.fulfill({json: {data: []}}));
+  await page.goto('/notifications');
+  const price = page.getByRole('checkbox', {name: 'Limites de preço'});
+  const importErrors = page.getByRole('checkbox', {name: 'Falhas de importação'});
+  await expect(price).not.toBeChecked();
+  await price.check();
+  await importErrors.check();
+  await page.getByRole('button', {name: 'Guardar preferências do dispositivo'}).click();
+  await expect(page.getByText('Preferências guardadas neste dispositivo.')).toBeVisible();
+  await page.reload();
+  await expect(price).toBeChecked();
+  await expect(importErrors).toBeChecked();
+  await expect(page.getByRole('checkbox', {name: 'Dividendos registados'})).not.toBeChecked();
+});
+
 test('payment notices opt in, display the ledger link and preserve read state', async ({page}) => {
   let enabled = false;
   let notice: {payment_id: string; instrument_id: string; currency: string; amount: string;

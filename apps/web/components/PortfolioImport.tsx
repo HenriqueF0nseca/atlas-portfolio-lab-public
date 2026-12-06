@@ -8,6 +8,7 @@ import {defaultTradeMapping, parseTradeCsv, requiredTradeFields, tradeCsvFields,
   type CsvDecimal, type CsvSeparator, type ParsedTradeCsv, type TradeCsvField, type TradeCsvMapping} from './tradeCsv';
 import {readXtbFile, resolveXtbListings, xtbPayments, xtbTransactions, type XtbExclusion} from './xtbImport';
 import XtbBalanceReview from './XtbBalanceReview';
+import {notifyDevice} from './deviceNotifications';
 
 type ImportResult = {id: string; name: string; transactions: number; payments: number};
 type ImportIssue = {category: string; line: number | null; instrument?: string; field?: string; message: string};
@@ -237,7 +238,9 @@ export default function PortfolioImport({accounts = [], onImported}: {
         body: JSON.stringify(request.current.payload),
       });
       setPreview(checked);
+      if (checked.errors.length) void notifyDevice('import');
     } catch (failure) {
+      void notifyDevice('import');
       if (failure instanceof ApiError && failure.validation.length) {
         setValidation(failure.validation.map(issue => {
           const [, category, line, field] = issue.loc;
@@ -274,6 +277,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
       onImported?.(saved.id);
     } catch (failure) {
       setError((failure as Error).message);
+      void notifyDevice('import');
     } finally {
       pending.current = false;
       setBusy(false);
