@@ -4,6 +4,7 @@ import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {api} from './api';
 import {dividendMoney} from './DividendPresentation';
 import {readXtbCashFile, xtbCashCsv} from './xtbImport';
+import XtbBalanceReview from './XtbBalanceReview';
 
 const labels: Record<string, string> = {OPENING: 'Saldo de abertura', STATEMENT: 'Saldo do extrato',
   DEPOSIT: 'Depósito', WITHDRAWAL: 'Levantamento'};
@@ -108,6 +109,7 @@ export default function CashImport({account, onSaved}: {account: string; onSaved
         <button type="submit" disabled={!file || busy}>{busy ? 'A processar…' : 'Pré-visualizar extrato'}</button>
       </form>
       {error && <p role="alert">{error}</p>}
+      <XtbBalanceReview audit={xtb?.balanceAudit}/>
       {report && <section aria-label="Pré-visualização do extrato">
         <p role="status">Registos novos · {report.ready} | Já existentes · {report.duplicates} | Com problemas · {report.issues.length}</p>
         {report.issues.length > 0 && <ul>{report.issues.slice(0, 12).map((issue, index) =>

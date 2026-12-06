@@ -7,11 +7,12 @@ import type {AccountOption} from './AccountSelect';
 import {defaultTradeMapping, parseTradeCsv, requiredTradeFields, tradeCsvFields, tradeCsvSignature, tradesFromCsv,
   type CsvDecimal, type CsvSeparator, type ParsedTradeCsv, type TradeCsvField, type TradeCsvMapping} from './tradeCsv';
 import {readXtbFile, resolveXtbListings, xtbPayments, xtbTransactions, type XtbExclusion} from './xtbImport';
+import XtbBalanceReview from './XtbBalanceReview';
 
 type ImportResult = {id: string; name: string; transactions: number; payments: number};
 type ImportIssue = {category: string; line: number | null; instrument?: string; field?: string; message: string};
 type ImportPreview = {ready: {transactions: number; payments: number}; errors: ImportIssue[]; warnings: ImportIssue[];
-  preview_token?: string};
+  preview_token?: string; duplicates?: ImportIssue[]};
 type CsvImportFormat = {column_count: number; decimal: CsvDecimal; mapping: TradeCsvMapping};
 const separatorLabels: Record<CsvSeparator, string> = {',': 'Vírgula', ';': 'Ponto e vírgula', '\t': 'Tabulação'};
 const xtbExclusionLabels: Record<XtbExclusion, string> = {depositsAndWithdrawals: 'Depósitos e levantamentos',
@@ -251,7 +252,8 @@ export default function PortfolioImport({accounts = [], onImported}: {
   }
 
   async function confirm() {
-    if (!request.current || !preview || preview.errors.length || pending.current) return;
+    if (!request.current || !preview || preview.errors.length || pending.current ||
+        preview.ready.transactions + preview.ready.payments === 0) return;
     pending.current = true;
     setBusy(true);
     setError('');
@@ -395,6 +397,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
         }}>Limpar lote</button>
       </form>
       {error && <p role="alert">{error}</p>}
+      <XtbBalanceReview audit={xtb?.balanceAudit}/>
       <Issues title="Erros de formato" rows={formatErrors} id={id + '-format'} focus={focusIssue}/>
       {preview && <section aria-label="Pré-visualização da importação">
         <p role="status">Operações validadas · {preview.ready.transactions}. Pagamentos validados · {preview.ready.payments}.</p>
@@ -411,7 +414,9 @@ export default function PortfolioImport({accounts = [], onImported}: {
         </details>}
         <Issues title="Erros a corrigir" rows={previewErrors} id={id + '-review'} focus={focusIssue}/>
         <Issues title="Possíveis duplicados" rows={preview.warnings.map(physicalLine)}/>
-        <button type="button" disabled={busy || Boolean(preview.errors.length)} onClick={confirm}>Confirmar importação</button>
+        <Issues title="Operações XTB já registadas" rows={(preview.duplicates ?? []).map(physicalLine)}/>
+        <button type="button" disabled={busy || Boolean(preview.errors.length) ||
+          preview.ready.transactions + preview.ready.payments === 0} onClick={confirm}>Confirmar importação</button>
       </section>}
       {(formatErrors.length > 0 || previewErrors.length > 0) && <button type="button" onClick={downloadErrors}>Descarregar erros</button>}
       {result && <p role="status">{result.name} · Operações importadas · {result.transactions}. Dividendos importados · {result.payments}. {' '}

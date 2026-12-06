@@ -7,6 +7,51 @@ from atlas.db import DividendPayment, ImportBatch, Portfolio, Session, Transacti
 from atlas.main import app
 
 
+def test_xtb_reimport_skips_exact_matches_and_keeps_new_rows_reversible():
+    seed()
+    account = str(uuid4())
+    path = f'/api/v1/portfolios/{account}/imports'
+    trade = {'instrument_id': 'AMD.US', 'date': '2026-01-02', 'currency': 'USD', 'side': 'BUY',
+             'quantity': '1', 'price': '200', 'import_source': 'XTB', 'external_reference': 'test-buy'}
+    payment = {'instrument_id': 'AMD.US', 'payment_date': '2026-01-03', 'currency': 'USD',
+               'received_amount': '2', 'import_source': 'XTB', 'external_reference': 'test-dividend'}
+
+    def batch(transactions, payments):
+        return {'request_id': str(uuid4()), 'transactions': transactions, 'payments': payments}
+
+    with Session.begin() as db:
+        db.add(Portfolio(id=account, name='Relatório XTB de teste'))
+    with TestClient(app, client=(account, 5000)) as client:
+        try:
+            def preview(body):
+                return client.post(path + '/preview', json=body).raise_for_status().json()
+
+            def submit(body, report):
+                return client.post(path, json={**body, 'preview_token': report['preview_token']})
+
+            original = batch([trade], [payment])
+            assert submit(original, preview(original)).status_code == 201
+            extended = batch([trade, {**trade, 'external_reference': 'test-buy-2'}], [payment])
+            report = preview(extended)
+            assert not report['errors']
+            assert report['ready'] == {'transactions': 1, 'payments': 0}
+            assert [(row['category'], row['line']) for row in report['duplicates']] == [('transactions', 1), ('payments', 1)]
+            assert submit(extended, report).raise_for_status().json()['transactions'] == 1
+            entries = client.get(f"{path}/{extended['request_id']}/entries").raise_for_status().json()['data']
+            assert len(entries) == 1 and entries[0]['status'] == 'active'
+
+            repeat = batch([trade], [payment])
+            assert submit(repeat, preview(repeat)).status_code == 409
+            conflict = preview(batch([{**trade, 'fees': '1'}], [{**payment, 'withheld_tax': '0.5'}]))
+            assert len(conflict['errors']) == 2 and not conflict['duplicates']
+            assert preview(batch([trade, trade], []))['errors'][0]['line'] == 2
+        finally:
+            with Session.begin() as db:
+                for model in (ImportBatch, DividendPayment, Transaction):
+                    db.execute(delete(model).where(model.portfolio_id == account))
+                db.execute(delete(Portfolio).where(Portfolio.id == account))
+
+
 def test_import_matches_external_references_but_keeps_equal_trades_with_distinct_ids():
     seed()
     account = str(uuid4())

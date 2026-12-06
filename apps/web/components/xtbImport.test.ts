@@ -12,6 +12,21 @@ const workbook = [{sheet: 'Closed Positions', data: [['Symbol', 'Volume'], ['AMD
   ]}];
 
 describe('XTB cash operations workbook', () => {
+  it('finds the same running-balance discrepancy with either statement order', () => {
+    const header = ['Type', 'Time', 'ID', 'Amount', 'Balance', 'Currency'];
+    const rows = [
+      ['Deposit', '2026-01-02 10:00:00', 'opening', '10', '10', 'USD'],
+      ['Withdrawal', '2026-01-03 10:00:00', 'out', '-10.10', '-0.10', 'USD'],
+      ['Transfer', '2026-01-04 10:00:00', 'transfer', '-1.10', '-1.30', 'USD'],
+    ];
+    for (const [statement, line] of [[rows, 4], [[...rows].reverse(), 2]] as const) {
+      const report = parseXtbCashWorkbook([{sheet: 'Cash Operations', data: [header, ...statement]}]);
+      expect(report.balanceAudit).toEqual({compared: 2, differences: [
+        {line, expected: '-1.2', reported: '-1.30', currency: 'USD'},
+      ]});
+    }
+  });
+
   it('converts only completed deposits and withdrawals to stable cash records', () => {
     const report = parseXtbCashWorkbook([{sheet: 'Operações em numerário', data: [
       ['Moeda da conta: EUR'],

@@ -360,6 +360,7 @@ class ImportPreviewReport(BaseModel):
     ready: ImportCounts
     errors: list[ImportIssue]
     warnings: list[ImportIssue]
+    duplicates: list[ImportIssue] = Field(default_factory=list)
     preview_token: str | None = None
 
 

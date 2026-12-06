@@ -35,26 +35,35 @@ def comparison_key(row, category):
     return row.instrument_id, row.payment_date, row.currency, row.received_amount
 
 
+def exact_key(row, category):
+    base = comparison_key(row, category)
+    if category == 'transactions':
+        return (*base, row.price, row.executed_at, row.fees, row.fee_currency if row.fees else None)
+    return (*base, row.withheld_tax)
+
+
 class DuplicateReview:
     def __init__(self, category, existing):
         self.category = category
-        self.references = set()
+        self.references = defaultdict(set)
         self.by_amount = defaultdict(set)
         self.in_batch = {}
         for row in existing:
             key = reference(row)
             if key is not None:
-                self.references.add(key)
+                self.references[key].add(exact_key(row, category))
             self.by_amount[comparison_key(row, category)].add(key)
 
     def compare(self, row, line):
         key = reference(row)
         if key is not None:
-            if key in self.references:
-                return 'error', 'A referência externa já foi importada nesta conta.'
             if key in self.in_batch:
                 return 'error', f'Referência externa repetida na linha {self.in_batch[key]}.'
             self.in_batch[key] = line
+            if key in self.references:
+                if key[0] == 'xtb' and self.references[key] == {exact_key(row, self.category)}:
+                    return 'duplicate', 'Esta operação da XTB já está registada com os mesmos dados.'
+                return 'error', 'A referência externa já foi importada nesta conta.'
         comparable = self.by_amount.get(comparison_key(row, self.category), ())
         if any(key is None or previous is None or key[0] != previous[0] for previous in comparable):
             return 'warning', 'Os valores coincidem com um registo desta conta. Confirme se são operações distintas.'

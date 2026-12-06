@@ -81,9 +81,6 @@ async def prepare_portfolio_import(body, db, *, pid, name, existing=()):
     if not name:
         raise HTTPException(422, 'Indique o nome da conta.')
     prefix = import_trade_prefix(pid, body.request_id)
-    ledger = [Transaction(id=f'{prefix}-t-{index:04d}', portfolio_id=pid, is_demo=False,
-                          **row.model_dump(exclude={'request_id'}))
-              for index, row in enumerate(body.transactions)]
     listings, missing = {}, {}
     symbols = {row.instrument_id for row in body.transactions + body.payments}
     for symbol in sorted(symbols):
@@ -102,7 +99,8 @@ async def prepare_portfolio_import(body, db, *, pid, name, existing=()):
             missing[symbol] = 'Listing não encontrado.'
         else:
             listings[symbol] = Instrument(**match)
-    errors, warnings = [], []
+    errors, warnings, duplicates = [], [], []
+    transaction_lines, payments = [], []
     ready = {'transactions': 0, 'payments': 0}
     today = date.today()
     registered = {'transactions': [row for row in existing if isinstance(row, Transaction)],
@@ -112,6 +110,16 @@ async def prepare_portfolio_import(body, db, *, pid, name, existing=()):
         seen = {}
         for number, row in enumerate(rows, start=1):
             location = {'category': category, 'line': number, 'instrument': row.instrument_id}
+            duplicate = duplicate_review.compare(row, number)
+            if duplicate and duplicate[0] == 'duplicate':
+                duplicates.append({**location, 'message': duplicate[1]})
+                continue
+            if category == 'transactions':
+                transaction_lines.append((number, Transaction(
+                    id=f'{prefix}-t-{len(transaction_lines):04d}', portfolio_id=pid, is_demo=False,
+                    **row.model_dump(exclude={'request_id'}))))
+            else:
+                payments.append(row)
             issues = []
             if getattr(row, field) > today:
                 issues.append((field, 'A data está no futuro.'))
@@ -124,7 +132,6 @@ async def prepare_portfolio_import(body, db, *, pid, name, existing=()):
                     issues.append(('currency', message))
                 else:
                     warnings.append({**location, 'field': 'currency', 'message': message})
-            duplicate = duplicate_review.compare(row, number)
             if duplicate:
                 level, message = duplicate
                 if level == 'error':
@@ -139,7 +146,7 @@ async def prepare_portfolio_import(body, db, *, pid, name, existing=()):
             errors.extend({**location, 'field': invalid_field, 'message': message} for invalid_field, message in issues)
             if not issues:
                 ready[category] += 1
-    for number, row in enumerate(ledger, start=1):
+    for number, row in transaction_lines:
         if not row.fees or not row.fee_currency or row.fee_currency == row.currency or row.date > today:
             continue
         try:
@@ -150,6 +157,7 @@ async def prepare_portfolio_import(body, db, *, pid, name, existing=()):
                 ready['transactions'] -= 1
             errors.append({'category': 'transactions', 'line': number, 'instrument': row.instrument_id, 'field': 'fee_currency',
                            'message': 'Não foi possível converter a comissão na data da operação.'})
+    ledger = [row for _, row in transaction_lines]
     if not errors and ledger:
         try:
             canonical = listing_history(db).ledger([*existing, *ledger])
@@ -163,13 +171,13 @@ async def prepare_portfolio_import(body, db, *, pid, name, existing=()):
         except HTTPException as error:
             errors.append({'category': 'transactions', 'line': None, 'instrument': None, 'message': str(error.detail)})
             ready['transactions'] = 0
-    preview = {'name': name, 'ready': ready, 'errors': errors, 'warnings': warnings}
-    return preview, ledger, listings
+    preview = {'name': name, 'ready': ready, 'errors': errors, 'warnings': warnings, 'duplicates': duplicates}
+    return preview, ledger, listings, payments
 
 
 @router.post('/api/v1/portfolio-imports/preview', response_model=ImportPreviewReport, response_model_exclude_unset=True)
 async def preview_portfolio_import(body: PortfolioImport, db: DBSession = Depends(db_session)):
-    preview, _, _ = await prepare_portfolio_import(body, db, pid=str(body.request_id), name=body.name)
+    preview, _, _, _ = await prepare_portfolio_import(body, db, pid=str(body.request_id), name=body.name)
     return preview
 
 
@@ -181,7 +189,7 @@ async def import_portfolio(body: PortfolioImport, db: DBSession = Depends(db_ses
         if retry is not None:
             return retry
         raise HTTPException(409, 'Este lote já criou uma conta. Confirme na Carteira antes de repetir.')
-    preview, ledger, listings = await prepare_portfolio_import(body, db, pid=pid, name=body.name)
+    preview, ledger, listings, payments = await prepare_portfolio_import(body, db, pid=pid, name=body.name)
     if preview['errors']:
         raise HTTPException(422, preview['errors'][0]['message'])
     name = preview['name']
@@ -194,7 +202,7 @@ async def import_portfolio(body: PortfolioImport, db: DBSession = Depends(db_ses
         if retry is not None:
             return retry
         raise HTTPException(409, 'Este lote já criou uma conta.')
-    return commit_import(db, body, pid, name, ledger)
+    return commit_import(db, body, pid, name, ledger, payments)
 
 
 def import_payload_json(body, *, for_preview=False):
@@ -220,16 +228,16 @@ def import_receipt(db, pid, body):
     return {'id': pid, 'name': batch.initial_name, 'transactions': batch.transactions, 'payments': batch.payments}
 
 
-def commit_import(db, body, pid, name, ledger):
+def commit_import(db, body, pid, name, ledger, payments):
     prefix = import_trade_prefix(pid, body.request_id)
     db.add_all(ledger)
     db.add_all(DividendPayment(id=f'{prefix}-d-{index:04d}', portfolio_id=pid, origin='import',
                               **row.model_dump(exclude={'request_id'}))
-               for index, row in enumerate(body.payments))
+               for index, row in enumerate(payments))
     db.add(ImportBatch(portfolio_id=pid, request_id=str(body.request_id), imported_at=datetime.now(timezone.utc),
-                      transactions=len(ledger), payments=len(body.payments), request_digest=import_digest(body), initial_name=name))
+                      transactions=len(ledger), payments=len(payments), request_digest=import_digest(body), initial_name=name))
     db.commit()
-    return {'id': pid, 'name': name, 'transactions': len(ledger), 'payments': len(body.payments)}
+    return {'id': pid, 'name': name, 'transactions': len(ledger), 'payments': len(payments)}
 
 
 async def review_existing_import(db, pid, body):
@@ -243,19 +251,19 @@ async def review_existing_import(db, pid, body):
     current = trades(db, pid)
     settlements = split_settlements(db, pid)
     existing = [*current, *(split_disposal(row) for row in settlements)]
-    output, ledger, listings = await prepare_portfolio_import(body, db, pid=pid, name=account.name, existing=existing)
+    output, ledger, listings, payments = await prepare_portfolio_import(body, db, pid=pid, name=account.name, existing=existing)
     input_rows = import_payload_json(body, for_preview=True)
     snapshot = (pid, input_rows,
                 [(row.id, row.version) for row in current], [row.id for row in settlements],
                 [(row.id, row.day_order, row.fee_fx_date, row.fee_fx_rate) for row in ledger],
-                output['warnings'], output['errors'])
+                output['warnings'], output['errors'], output['duplicates'])
     output['preview_token'] = sha256(repr(snapshot).encode()).hexdigest()
-    return output, ledger, listings
+    return output, ledger, listings, payments
 
 
 @router.post('/api/v1/portfolios/{pid}/imports/preview', response_model=ImportPreviewReport, response_model_exclude_unset=True)
 async def preview_existing_import(pid: str, body: ExistingPortfolioImport, db: DBSession = Depends(db_session)):
-    preview, _, _ = await review_existing_import(db, pid, body)
+    preview, _, _, _ = await review_existing_import(db, pid, body)
     return preview
 
 
@@ -265,14 +273,16 @@ async def import_into_existing(pid: str, body: ExistingPortfolioImport, db: DBSe
     retry = import_receipt(db, pid, body)
     if retry is not None:
         return retry
-    preview, ledger, listings = await review_existing_import(db, pid, body)
+    preview, ledger, listings, payments = await review_existing_import(db, pid, body)
     if body.preview_token != preview['preview_token']:
         raise HTTPException(409, 'O lote ou a carteira mudou. Valide novamente antes de importar.')
     if preview['errors']:
         raise HTTPException(422, preview['errors'][0]['message'])
+    if not ledger and not payments:
+        raise HTTPException(409, 'Todas as operações deste lote já estão registadas na conta.')
     for listing in listings.values():
         db.merge(listing)
-    return commit_import(db, body, pid, preview['name'], ledger)
+    return commit_import(db, body, pid, preview['name'], ledger, payments)
 
 
 @router.get('/api/v1/portfolios/{pid}/imports', response_model=ImportHistoryReport)

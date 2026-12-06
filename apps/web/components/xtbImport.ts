@@ -8,10 +8,13 @@ type Payment = Entry & Cash & {taxes: Cash[]};
 type Charge = Entry & Cash & {relatedReference?: string; tradeSpecific: boolean; saleFee?: boolean};
 type Reversal = Entry & Cash & {originalDate: string; kind: 'dividend' | 'tax'};
 export type XtbExclusion = 'depositsAndWithdrawals' | 'transfers' | 'interest' | 'unsupportedProduct' | 'other';
+export type XtbBalanceAudit = {compared: number; differences: {
+  line: number; expected: string; reported: string; currency: string;
+}[]};
 type Report = {trades: Trade[]; payments: Payment[]; ignored: number; ignoredByReason: Partial<Record<XtbExclusion, number>>;
-  warnings: string[]; accountCurrency?: string};
+  warnings: string[]; accountCurrency?: string; balanceAudit?: XtbBalanceAudit};
 type CashReport = {moves: (Cash & {reference: string; date: string; kind: 'DEPOSIT' | 'WITHDRAWAL'; line: number})[];
-  ignored: number; accountCurrency?: string};
+  ignored: number; accountCurrency?: string; balanceAudit?: XtbBalanceAudit};
 type Lookup = (path: string) => Promise<{data: Listing[] | Record<string, Listing>}>;
 const symbolPattern = /^[A-Z0-9^_.-]{1,80}$/;
 const unsupported = /\b(?:cfds?|forex|crypto(?:currency)?|futures?|options?|indices|commodities)\b/i;
@@ -40,6 +43,7 @@ const headers = {
   comment: ['comment', 'comentario', 'observacao'],
   product: ['product', 'produto'],
   amount: ['amount', 'montante', 'valor'],
+  balance: ['balance', 'cash balance', 'running balance', 'saldo', 'saldo em numerario'],
   currency: ['currency', 'cash currency', 'moeda'],
   commission: ['commission', 'trade commission', 'comissao'],
   commissionCurrency: ['commission currency', 'moeda da comissao'],
@@ -81,7 +85,8 @@ function minor(amount: string) {
   return BigInt(whole) * scale + (amount.startsWith('-') ? -1n : 1n) * BigInt(fraction.padEnd(8, '0'));
 }
 
-function decimalText(value: bigint) {
+function decimalText(value: bigint): string {
+  if (value < 0n) return '-' + decimalText(-value);
   const fraction = String(value % scale).padStart(8, '0').replace(/0+$/, '');
   return String(value / scale) + (fraction ? '.' + fraction : '');
 }
@@ -145,8 +150,47 @@ function cashSheet(sheets: Sheet<string>[], required: (keyof typeof headers)[]) 
   return {rows, header, columns, accountCurrency: reportCurrency(rows.slice(0, header))};
 }
 
+function auditBalances({rows, header, columns, accountCurrency}: ReturnType<typeof cashSheet>): XtbBalanceAudit | undefined {
+  if (columns.balance < 0 || columns.amount < 0) return;
+  const entries = rows.slice(header + 1).map((row, index) => {
+    const type = normalized(row[columns.type]);
+    const rawCurrency = String(row[columns.currency] ?? '').trim();
+    const status = normalized(row[columns.status]);
+    if (!type || type === 'total' || (status && !completedStatuses.has(status))) return null;
+    return {line: header + index + 2, time: timestamp(row[columns.time]),
+      amount: decimal(row[columns.amount]), balance: decimal(row[columns.balance]),
+      currency: rawCurrency ? currencyCode(rawCurrency) : accountCurrency};
+  });
+  let ascending = false;
+  let descending = false;
+  let previousTime: string | undefined;
+  for (const entry of entries) {
+    if (!entry?.time) continue;
+    if (previousTime && previousTime < entry.time) ascending = true;
+    if (previousTime && previousTime > entry.time) descending = true;
+    previousTime = entry.time;
+  }
+  if (ascending === descending) return;
+  if (descending) entries.reverse();
+  const result: XtbBalanceAudit = {compared: 0, differences: []};
+  for (let index = 1; index < entries.length; index++) {
+    const previous = entries[index - 1];
+    const entry = entries[index];
+    if (!entry?.time || !previous?.time || entry.time === previous.time ||
+        previous.time === entries[index - 2]?.time || entry.time === entries[index + 1]?.time ||
+        !entry.currency || entry.currency !== previous.currency || !entry.amount || !entry.balance || !previous.balance) continue;
+    const expected = minor(previous.balance) + minor(entry.amount);
+    result.compared++;
+    if (expected !== minor(entry.balance)) result.differences.push({
+      line: entry.line, currency: entry.currency, expected: decimalText(expected), reported: entry.balance,
+    });
+  }
+  return result;
+}
+
 export function parseXtbCashWorkbook(sheets: Sheet<string>[]): CashReport {
-  const {rows, header, columns, accountCurrency} = cashSheet(sheets, ['type', 'time', 'reference', 'amount']);
+  const sheet = cashSheet(sheets, ['type', 'time', 'reference', 'amount']);
+  const {rows, header, columns, accountCurrency} = sheet;
   const moves: CashReport['moves'] = [];
   let ignored = 0;
   for (const [index, row] of rows.slice(header + 1).entries()) {
@@ -172,7 +216,7 @@ export function parseXtbCashWorkbook(sheets: Sheet<string>[]): CashReport {
   }
   if (!moves.length) throw new Error('O relatório da XTB não contém depósitos ou levantamentos concluídos.');
   if (moves.length > 500) throw new Error('O extrato pode conter até 500 registos. Reduz o intervalo de datas.');
-  return {moves, accountCurrency, ignored};
+  return {moves, accountCurrency, ignored, balanceAudit: auditBalances(sheet)};
 }
 
 export function xtbCashCsv(report: CashReport, fallbackCurrency?: string) {
@@ -204,7 +248,8 @@ function exclusionReason(type: string, unsupportedProduct: boolean): XtbExclusio
 }
 
 export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
-  const {rows, header, columns, accountCurrency} = cashSheet(sheets, ['type', 'symbol', 'time', 'reference', 'comment']);
+  const sheet = cashSheet(sheets, ['type', 'symbol', 'time', 'reference', 'comment']);
+  const {rows, header, columns, accountCurrency} = sheet;
   const trades: Trade[] = [];
   const payments: Payment[] = [];
   const commissions: Charge[] = [];
@@ -312,7 +357,7 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
   }
   trades.sort((left, right) => left.time.localeCompare(right.time) || left.line - right.line);
   payments.sort((left, right) => left.time.localeCompare(right.time) || left.line - right.line);
-  return {trades, payments, ignored, ignoredByReason, warnings, accountCurrency};
+  return {trades, payments, ignored, ignoredByReason, warnings, accountCurrency, balanceAudit: auditBalances(sheet)};
 }
 
 export async function resolveXtbListings(symbols: string[], overrides: Record<string, string>, get: Lookup) {
