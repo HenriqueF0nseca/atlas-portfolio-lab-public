@@ -29,7 +29,8 @@ $protectedPassword = Join-Path $work 'signing.dpapi'
 Invoke-Tool (Join-Path $BuildTools 'aapt2.exe') compile --dir (Join-Path $work 'res') -o $compiled
 Invoke-Tool (Join-Path $BuildTools 'aapt2.exe') link -I $AndroidJar --manifest (Join-Path $source 'AndroidManifest.xml') -o $unsigned $compiled
 Invoke-Tool (Join-Path $Jdk 'bin/javac.exe') -encoding UTF-8 -source 8 -target 8 -bootclasspath $AndroidJar -d $classes (Join-Path $source 'src/pt/atlaslab/launcher/AtlasActivity.java')
-Invoke-Tool $java -cp (Join-Path $BuildTools 'lib/d8.jar') com.android.tools.r8.D8 --min-api 26 --lib $AndroidJar --output $dex (Join-Path $classes 'pt/atlaslab/launcher/AtlasActivity.class')
+$compiledClasses = (Get-ChildItem -LiteralPath (Join-Path $classes 'pt/atlaslab/launcher') -Filter 'AtlasActivity*.class').FullName
+Invoke-Tool $java -cp (Join-Path $BuildTools 'lib/d8.jar') com.android.tools.r8.D8 --min-api 26 --lib $AndroidJar --output $dex @compiledClasses
 Expand-Archive -LiteralPath $dex -DestinationPath $work -Force
 Invoke-Tool (Join-Path $Jdk 'bin/jar.exe') uf $unsigned -C $work classes.dex
 Invoke-Tool (Join-Path $BuildTools 'zipalign.exe') -f -p 4 $unsigned $aligned
