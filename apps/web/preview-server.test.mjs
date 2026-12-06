@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {once} from 'node:events';
-import {createPreviewServer, previewReadiness} from './preview-server.mjs';
+import {createPreviewServer, monitorPreviewReadiness, previewReadiness} from './preview-server.mjs';
 
 test('password gate protects HTML, assets and writes; fixed private API; no credential forwarding',async()=>{
  const calls=[];
@@ -83,6 +83,19 @@ test('preview readiness requires both Next.js and the private API database', asy
   assert.equal(await previewReadiness(origin, origin), false);
   apiStatus = 200;
   assert.equal(await previewReadiness(origin, origin), true);
+});
+
+test('preview probes immediately and retries startup without waiting for the steady-state interval', async t => {
+  const transitions = [];
+  let probes = 0;
+  const stop = monitorPreviewReadiness(async () => ++probes >= 2, ready => transitions.push(ready),
+    {startupInterval: 10, steadyInterval: 5000});
+  t.after(stop);
+  assert.equal(probes, 1);
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.deepEqual(transitions, [false, true]);
+  stop();
+  assert.equal(probes, 2);
 });
 
 test('isolated owners authenticate only to their configured upstreams', async t => {

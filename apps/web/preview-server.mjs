@@ -34,6 +34,23 @@ export async function previewReadiness(nextOrigin, apiOrigin) {
   }
 }
 
+export function monitorPreviewReadiness(probe, onResult, {startupInterval = 750, steadyInterval = 5000} = {}) {
+  let timer;
+  let stopped = false;
+  async function check() {
+    const ready = await probe();
+    if (stopped) return;
+    onResult(ready);
+    timer = setTimeout(check, ready ? steadyInterval : startupInterval);
+    timer.unref();
+  }
+  void check();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
 function previewAccounts({owners, username, password, nextOrigin, apiOrigin}) {
   const isolated = owners !== undefined;
   const entries = isolated ? owners : [{username, password, nextOrigin, apiOrigin}];
@@ -137,10 +154,17 @@ function startPreview() {
   const child=spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port',String(internalPort)],{stdio:'inherit',env:childEnv});
   child.on('error',()=>process.exit(1));
   child.on('exit',code=>{server.close();process.exit(code||1);});
-  const check=setInterval(async()=>{isReady=await previewReadiness(nextOrigin, apiOrigin);},5000);
-  check.unref();
+  const startedAt = performance.now();
+  let reportedReady = false;
+  const stopReadiness = monitorPreviewReadiness(() => previewReadiness(nextOrigin, apiOrigin), ready => {
+    isReady = ready;
+    if (ready && !reportedReady) {
+      reportedReady = true;
+      console.log(`Atlas web and API ready after ${Math.round(performance.now() - startedAt)} ms`);
+    }
+  });
   server.listen(port,'0.0.0.0',()=>console.log(`Protected preview listening on port ${port}`));
-  const stop=()=>{clearInterval(check);server.close();child.kill('SIGTERM');};
+  const stop=()=>{stopReadiness();server.close();child.kill('SIGTERM');};
   process.on('SIGTERM',stop);process.on('SIGINT',stop);
 }
 
