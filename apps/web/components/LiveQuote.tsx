@@ -3,6 +3,7 @@
 import {useEffect, useState} from 'react';
 import {api} from './api';
 import {chartAmount, chartDate} from './chartPresentation';
+import {quoteObservationLag} from './quoteTiming';
 import type {QuoteObservation} from './useInstrumentQuotes';
 
 export type Quote = {
@@ -30,9 +31,12 @@ export function QuoteSummary({observation, className}: {observation?: QuoteObser
   if (!quote || !last) return <small className={className}>
     {observation?.failed ? 'Cotação indisponível' : 'A obter cotação…'}
   </small>;
+  const lag = quoteObservationLag(last.as_of, quote.fetched_at, quote.session?.status);
   return <small className={className}>
     Última cotação · {chartAmount(last.price, quote.currency)} por unidade<br/>
     <time dateTime={last.as_of}>{chartDate(Date.parse(last.as_of), true, true)}</time> · {quote.source}
+    {quote.session?.calendar && ' · ' + quote.session.calendar}
+    {lag && <><br/>{lag}</>}
     {(observation.failed || quote.stale) && ' · Sem atualização'}
   </small>;
 }
@@ -73,6 +77,7 @@ export default function LiveQuote({id, compact = false}: {id: string; compact?: 
   const observation = quote?.data[0];
   const session = quote?.session;
   const sessionLabel = session && quoteSessionLabels[session.status];
+  const lag = observation && quoteObservationLag(observation.as_of, quote?.fetched_at, session?.status);
   return <section className={compact ? 'live-quote live-quote-compact' : 'panel live-quote'} aria-label="Última cotação">
     <h2>Última cotação</h2>
     {observation && quote ?
@@ -80,6 +85,7 @@ export default function LiveQuote({id, compact = false}: {id: string; compact?: 
         <dl className="quote-timestamps">
           <div><dt>{session?.quote_state === 'at_close' ? 'Cotação no último fecho' : 'Observação do fornecedor'}</dt><dd><time dateTime={observation.as_of}>{chartDate(Date.parse(observation.as_of), true, true)}</time></dd></div>
           {quote.fetched_at && <div><dt>Última consulta com dados</dt><dd><time dateTime={quote.fetched_at}>{chartDate(Date.parse(quote.fetched_at), true, true)}</time></dd></div>}
+          {lag && <div><dt>Idade da cotação na consulta</dt><dd>{lag}</dd></div>}
         </dl>
         <p className="muted">{quote.source}{quote.stale && ' · Cache desatualizada'} · Hora de Lisboa</p>
         {sessionLabel && <p className="muted">{sessionLabel}{session?.shortened && ' · Sessão abreviada'}
