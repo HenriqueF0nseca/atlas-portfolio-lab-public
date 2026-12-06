@@ -33,10 +33,32 @@ test('Deep Dive opens with merged exposure and makes the unclassified weight vis
   const exposure = page.getByRole('figure', {name: 'Cobertura da exposição'});
   await expect(exposure.getByText('62,5% identificados')).toBeVisible();
   await expect(exposure.getByText('37,5% sem classificação')).toBeVisible();
+  await expect(exposure.locator('.allocation-coverage-track > div')).toHaveAttribute('style', /62\.5%/);
+  const wheel = page.getByRole('group', {name: 'Fatias da atribuição'});
+  const segment = wheel.getByRole('button', {name: 'Fatia TEST.US'});
+  await expect(segment).toHaveAccessibleDescription(/62,5%/);
+  if (page.viewportSize()!.width > 650) {
+    const bounds = await wheel.boundingBox();
+    expect(bounds).not.toBeNull();
+    await page.mouse.move(bounds!.x + bounds!.width * .94, bounds!.y + bounds!.height / 2);
+    await expect(page.getByRole('group', {name: 'Grupo sob o cursor'})).toContainText('TEST.US');
+    await expect(page).not.toHaveURL(/grupo=/);
+  }
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await expect(segment).toHaveCSS('transition-duration', '0s');
+  await expect(wheel).toHaveCSS('animation-name', 'none');
   await page.getByRole('button', {name: 'TEST.US',exact: true}).click();
+  await expect(segment).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('group', {name: 'Grupo selecionado'})).toContainText('62,5%');
   await expect(page.getByText(/Direta.*100,00.*Via ETF.*25,00/)).toBeVisible();
   await page.getByText('Cadeias de fundos (1)').click();
   await expect(page.getByText(/ETF.US \(2026-02-01\).*TEST.US.*25,00/)).toBeVisible();
+  await wheel.scrollIntoViewIfNeeded();
+  await page.screenshot({path: test.info().outputPath('atlas-deep-dive-claro.png'), style: 'nextjs-portal {display:none}'});
+  await page.getByRole('button', {name: 'Modo escuro'}).click();
+  await expect(segment).toHaveCSS('stroke', 'rgb(197, 165, 255)');
+  await wheel.scrollIntoViewIfNeeded();
+  await page.screenshot({path: test.info().outputPath('atlas-deep-dive-escuro.png'), style: 'nextjs-portal {display:none}'});
 });
 
 test('portfolio facts retain valuation date, expense coverage and observed risk window', async ({page}) => {

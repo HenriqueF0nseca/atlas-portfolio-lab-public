@@ -14,7 +14,7 @@ import AllocationContributions from './AllocationContributions';
 import AllocationCosts from './AllocationCosts';
 import {CompareEtfs} from './EtfResearch';
 
-const colors = ['#e8c28a', '#72c99b', '#e99175', '#b8b971', '#d998bd'];
+const allocationColors = ['violet', 'teal', 'blue', 'amber', 'rose'];
 type Valuation = {positions?: Record<string, string>; data: {value: string; date: string}[]};
 type Profiles = {profiles: Record<string, Profile>; unavailable: string[]; stale: string[]; source: string;
   identities?: Record<string, string>; listings?: Record<string, Listing>};
@@ -57,6 +57,7 @@ function Allocation({valuations, listings, value, currency, account, controls, l
   const selectedMode = requestedMode && Object.hasOwn(allocationModes, requestedMode) ? requestedMode as Mode : 'positions';
   const mode: Mode = deepDive ? 'holdings' : selectedMode;
   const expanded = query.get('grupo');
+  const [preview, setPreview] = useState<{mode: Mode; label: string}>();
   const [profileResult, setProfileResult] = useState<{key: string; data?: Profiles; error?: string}>();
   const [exchanges, setExchanges] = useState<{data?: Record<string, string>; source?: string; fetched_at?: string; stale?: boolean; error?: string}>();
   const profileKey = account + ':' + (asOf ?? 'today') + ':' + Object.keys(valuations ?? {}).sort().join(',');
@@ -86,10 +87,13 @@ function Allocation({valuations, listings, value, currency, account, controls, l
   const segments = groups.map((group, index) => {
     const start = offset;
     offset += group.amount / total * 100;
-    return {...group, color: group.label === 'Sem classificação' ? 'var(--text-muted)' : colors[index % colors.length], start, end: offset};
+    const color = group.label === 'Sem classificação' ? 'var(--text-muted)' :
+      'var(--allocation-' + allocationColors[index % allocationColors.length] + ')';
+    return {...group, color, start, end: offset};
   });
   const largest = segments.find(segment => segment.label !== 'Sem classificação');
   const selected = segments.find(segment => segment.label === expanded);
+  const highlighted = selected ?? (preview?.mode === mode ? segments.find(segment => segment.label === preview.label) : undefined);
   const hasSelection = Boolean(selected);
   useEffect(() => {
     const saved = window.history.state?.atlasAllocationScroll;
@@ -139,14 +143,20 @@ function Allocation({valuations, listings, value, currency, account, controls, l
     </div> : <>
     <h2>{deepDive ? 'Exposição por empresa' : 'Atribuição'}</h2>
     <div className="allocation-layout">
-    <div><div className="portfolio-ring">
+    <div><div className="portfolio-ring" data-highlighted={Boolean(highlighted)}>
       {segments.length > 0 && <svg className="allocation-ring-slices" viewBox="0 0 100 100" role="group" aria-label="Fatias da atribuição">
+        <circle className="allocation-ring-track" cx="50" cy="50" r="44" fill="none" strokeWidth="9" aria-hidden="true"/>
         {segments.map(segment => {
         const {label, color, start, end} = segment;
-        const paint = selected && selected.label !== label ? 'color-mix(in srgb, ' + color + ' 32%, var(--panel))' : color;
+        const span = end - start;
+        const gap = segments.length > 1 ? Math.min(.55, span * .18) : 0;
         return <circle key={label} cx="50" cy="50" r="44" pathLength="100" transform="rotate(-90 50 50)"
-          fill="none" stroke={paint} strokeWidth="12" strokeDasharray={`${end - start} 100`} strokeDashoffset={-start}
+          className="allocation-ring-slice" data-active={highlighted?.label === label}
+          fill="none" stroke={color} strokeDasharray={`${span - gap} 100`} strokeDashoffset={-start - gap / 2}
           role="button" tabIndex={0} aria-label={'Fatia ' + label} aria-pressed={selected?.label === label}
+          aria-description={weight(segment) + ' · ' + format.format(segment.amount)}
+          onPointerEnter={event => {if (event.pointerType === 'mouse') setPreview({mode, label});}}
+          onPointerLeave={() => setPreview(undefined)}
           onClick={() => toggleGroup(label)} onKeyDown={event => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             event.preventDefault();
@@ -154,9 +164,14 @@ function Allocation({valuations, listings, value, currency, account, controls, l
           }}/>;
         })}
       </svg>}
-      {selected ? <div className="allocation-ring-selection" role="group" aria-label="Grupo selecionado">
-        <strong>{selected.label}</strong><span>{weight(selected)}</span>
-      </div> : <div><strong>Valor das posições</strong><span>{value !== undefined ? format.format(Number(value)) : '—'}</span></div>}
+      {highlighted ? <div className="allocation-ring-content" role="group" aria-label={selected ? 'Grupo selecionado' : 'Grupo sob o cursor'}>
+        <span className="allocation-ring-label">{highlighted.label}</span>
+        <strong>{weight(highlighted)}</strong>
+        <span className="allocation-ring-label">{format.format(highlighted.amount)}</span>
+      </div> : <div className="allocation-ring-content">
+        <span className="allocation-ring-label">Valor das posições</span>
+        <strong>{value !== undefined ? format.format(Number(value)) : '—'}</strong>
+      </div>}
     </div>
     {largest && <p className="allocation-emphasis">Maior peso identificado <strong>{largest.label} · {weight(largest)}</strong></p>}
     {unclassified && <div className="allocation-emphasis allocation-unclassified">
@@ -165,23 +180,27 @@ function Allocation({valuations, listings, value, currency, account, controls, l
     </div>}
     </div>
     <div className="allocation-list">
-    {segments.length > 0 && <div className="allocation-list-title"><span>Grupo</span><span>Peso</span><span>Valor</span></div>}
     <p className="muted">{definitions[mode]}</p>
     {mode === 'holdings' && <p className="muted">Até {fundDepth} níveis de fundos com composição observada. Cadeias cíclicas ou incompletas ficam sem classificação.</p>}
     {mode === 'holdings' && total > 0 && current?.data && <>
-      {deepDive && <figure aria-label="Cobertura da exposição">
+      {deepDive && <figure className="allocation-coverage" aria-label="Cobertura da exposição">
         <figcaption>Cobertura da exposição</figcaption>
-        <p>{weight({start: unknownPercent, end: 100})} identificados</p>
-        <p>{weight({start: 0, end: unknownPercent})} sem classificação</p>
+        <div className="allocation-coverage-track" aria-hidden="true"><div style={{width: (100 - unknownPercent) + '%'}}/></div>
+        <div className="allocation-coverage-labels">
+          <span>{weight({start: unknownPercent, end: 100})} identificados</span>
+          <span>{weight({start: 0, end: unknownPercent})} sem classificação</span>
+        </div>
         {evaluatedOn && <p className="muted">Avaliação de <time dateTime={evaluatedOn}>{evaluatedOn}</time> · {currency}</p>}
       </figure>}
-      <figure aria-label="Concentração por ativo">
+      <figure className="allocation-concentration" aria-label="Concentração por ativo">
         <figcaption>Concentração por ativo</figcaption>
         {[[known[0]?.amount ?? 0, 'Maior ativo'], [known.slice(0, 5).reduce((sum, row) => sum + row.amount, 0), 'Cinco maiores'],
           [unclassified?.amount ?? 0, 'Peso desconhecido']].map(([amount, label]) => {
           const ratio = Number(amount) / total;
-          return <div key={label}><label>{label} · {weight({start: 0, end: ratio * 100})}
-            {' '}<meter min={0} max={1} value={ratio}/></label></div>;
+          return <label key={label}>
+            <span>{label}</span><strong>{weight({start: 0, end: ratio * 100})}</strong>
+            <meter min={0} max={1} value={ratio}/>
+          </label>;
         })}
       </figure>
       {evaluatedOn && <button type="button" onClick={downloadExposure}>Exportar exposição consolidada em CSV</button>}
@@ -222,8 +241,11 @@ function Allocation({valuations, listings, value, currency, account, controls, l
         </li>;
       })}</ul>
     </details>}
+    {segments.length > 0 && <div className="allocation-list-title"><span>Grupo</span><span>Peso</span><span>Valor</span></div>}
     {segments.length ? <ul className="allocation-groups">{segments.map(({label, amount, start, end, color, positions, direct, indirect, paths}) => <li key={label}>
-      <div className="allocation-group-row">
+      <div className="allocation-group-row" data-active={highlighted?.label === label}
+        onPointerEnter={event => {if (event.pointerType === 'mouse') setPreview({mode, label});}}
+        onPointerLeave={() => setPreview(undefined)}>
         <span className="allocation-dot" style={{background: color}} aria-hidden="true"/>
         <button aria-expanded={expanded === label} onClick={() => toggleGroup(label)}>
           {mode === 'holdings' && holdingNames.has(label) ? `${holdingNames.get(label)} · ${label}` : label}

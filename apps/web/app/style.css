@@ -304,14 +304,45 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .position-valuation-details dl {display:grid;gap:7px;margin:0 0 6px}
 .position-valuation-details dt {color:var(--text-muted)}
 .position-valuation-details dd {margin:2px 0 0}
-.portfolio-ring {position:relative;display:grid;place-items:center;aspect-ratio:1;width:min(100%,250px);margin:30px auto;background:var(--border);border-radius:50%}
-.portfolio-ring:before {content:"";position:absolute;inset:6px;border-radius:50%;background:var(--panel)}
-.portfolio-ring div {position:relative;display:grid;gap:8px;text-align:center;font-size:13px}
-.portfolio-ring div span {font-size:20px;font-weight:700}
+.portfolio-allocation {--allocation-violet:#7241be;--allocation-teal:#087464;--allocation-blue:#3c69a7;--allocation-amber:#9a5d19;--allocation-rose:#ac477b}
+:root[data-theme="dark"] .portfolio-allocation {--allocation-violet:#c5a5ff;--allocation-teal:#69dab7;--allocation-blue:#93b5f6;--allocation-amber:#eab97a;--allocation-rose:#f29dc7}
+.portfolio-ring {position:relative;display:grid;place-items:center;aspect-ratio:1;width:min(100%,264px);border-radius:50%;isolation:isolate}
 .allocation-ring-slices {position:absolute;inset:0;width:100%;height:100%}
-.allocation-ring-slices circle {cursor:pointer;pointer-events:stroke}
-.allocation-ring-slices circle:focus-visible {stroke:var(--text-strong);outline:none}
-.allocation-ring-selection strong {max-width:11ch;overflow-wrap:anywhere}
+.allocation-ring-track {stroke:var(--border);pointer-events:none}
+.allocation-ring-slice {stroke-width:9;cursor:pointer;pointer-events:stroke}
+.portfolio-ring[data-highlighted="true"] .allocation-ring-slice:not([data-active="true"]) {opacity:.55}
+.allocation-ring-slice[data-active="true"] {stroke-width:11.5}
+.portfolio-ring .allocation-ring-slice:focus-visible {stroke:var(--text-strong);stroke-width:11.5;opacity:1;outline:none}
+.allocation-ring-content {position:relative;display:grid;justify-items:center;gap:5px;width:66%;text-align:center;pointer-events:none;overflow-wrap:anywhere}
+.allocation-ring-content strong {font-size:clamp(18px,2.7vw,25px);font-variant-numeric:tabular-nums;letter-spacing:-.035em;color:var(--text-strong);line-height:1.15}
+.allocation-ring-label {font-size:12px;color:var(--text-muted)}
+.allocation-list .allocation-group-row[data-active="true"] {background:var(--accent-surface);border-radius:var(--control-radius)}
+.allocation-list .allocation-group-row button {min-height:44px}
+.allocation-coverage,.allocation-concentration {display:grid;gap:8px;margin:12px 0;padding:13px 15px;border-radius:var(--panel-radius);background:var(--input)}
+.allocation-coverage figcaption,.allocation-concentration figcaption {color:var(--text-strong);font-size:13px;font-weight:650}
+.allocation-coverage p {margin:0}
+.allocation-coverage-track {height:7px;overflow:hidden;border-radius:8px;background:var(--border)}
+.allocation-coverage-track > div {height:100%;background:var(--allocation-violet)}
+.allocation-coverage-labels {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;color:var(--text-muted);font-size:12px;font-variant-numeric:tabular-nums}
+.allocation-concentration label {grid-template-columns:1fr auto;gap:4px 12px;font-size:12px}
+.allocation-concentration meter {grid-column:1/-1;width:100%;height:8px}
+.allocation-concentration meter::-webkit-meter-bar {background:var(--border);border:0}
+.allocation-concentration meter::-webkit-meter-optimum-value {background:var(--allocation-violet)}
+.allocation-concentration meter::-moz-meter-bar {background:var(--allocation-violet)}
+@media (prefers-reduced-motion:no-preference) {
+  .allocation-ring-slices {animation:allocation-appear 220ms ease-out}
+  .allocation-ring-slice {transition:stroke-width 160ms ease-out,opacity 160ms ease-out}
+  .allocation-list .allocation-group-row {transition:background-color 160ms ease-out}
+}
+@keyframes allocation-appear {from {opacity:0} to {opacity:1}}
+@media (forced-colors:active) {
+  .allocation-ring-track {stroke:GrayText}
+  .allocation-ring-slice {stroke:CanvasText}
+  .portfolio-ring .allocation-ring-slice[data-active="true"],
+  .portfolio-ring .allocation-ring-slice:focus-visible {stroke:Highlight}
+  .allocation-coverage-track {forced-color-adjust:none;background:GrayText}
+  .allocation-coverage-track > div {background:Highlight}
+}
 .portfolio-legend {padding:0;margin:0;list-style:none;font-size:13px}
 .portfolio-legend li {display:flex;align-items:center;gap:8px;padding:8px 0}
 .portfolio-legend li span {height:8px;width:8px;border-radius:50%}
