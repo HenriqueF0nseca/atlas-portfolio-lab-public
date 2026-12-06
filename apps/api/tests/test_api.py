@@ -866,8 +866,10 @@ def test_import_dividends_without_reimporting_transactions():
         assert received['received_amount'] == payment['received_amount']
         assert received['currency'] == 'EUR' and received['origin'] == 'import'
         assert client.get(f'/api/v1/portfolios/{account}/transactions').json() == []
-        duplicate = client.post(path + '/preview', json={**batch, 'request_id': str(uuid4())}).json()
-        assert duplicate['errors'][0]['field'] == 'external_reference'
+        duplicate = client.post(path + '/preview', json={**batch, 'request_id': str(uuid4())}).raise_for_status().json()
+        assert duplicate['errors'] == []
+        assert duplicate['ready'] == {'transactions': 0, 'payments': 0}
+        assert [(row['category'], row['line']) for row in duplicate['duplicates']] == [('payments', 1)]
     finally:
         with Session.begin() as db:
             db.execute(delete(ImportBatch).where(ImportBatch.portfolio_id == account))
