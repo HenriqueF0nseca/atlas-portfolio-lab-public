@@ -13,9 +13,12 @@
   --accent-surface: #eee5fd;
   --positive: #176345;
   --negative: #9f2940;
-  --action: #6337b4;
-  --action-hover: #4f258f;
+  --action: #4b2785;
+  --action-hover: #3d1c70;
   --action-text: #fff;
+  --control-radius: 8px;
+  --action-shadow: inset 0 1px 0 #ffffff28, 0 1px 2px #24123c22;
+  --floating-shadow: 0 8px 20px #23123622;
   --warning-border: #a76e42;
   --warning-surface: #fff5eb;
   --warning-text: #78401c;
@@ -66,7 +69,7 @@ p {color:var(--text-muted);line-height:1.7}
 .error {border:1px solid var(--warning-border);border-radius:7px;background:var(--warning-surface);color:var(--warning-text);padding:18px;margin:20px 0;line-height:1.6}
 input,select,textarea,button,.button {font:inherit;border:1px solid var(--border-strong);border-radius:6px;background:var(--input);color:var(--text);padding:12px;max-width:100%}
 input,textarea {width:100%;min-width:0}
-button,.button {cursor:pointer;border-radius:999px}
+button,.button {cursor:pointer;border-radius:var(--control-radius);font-weight:600}
 button:not(:disabled):hover,.button:hover {border-color:var(--accent)}
 button:disabled {opacity:.65;cursor:default}
 form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
@@ -119,7 +122,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .atlas-header {min-height:56px;margin-bottom:18px;gap:8px}
   .atlas-header kbd {display:none}
   .atlas-mobile-menu {display:block}
-  .atlas-mobile-menu summary {display:flex;align-items:center;min-height:44px;margin:0;padding:0 11px;border:1px solid var(--border-strong);border-radius:999px;color:var(--text)}
+  .atlas-mobile-menu summary {display:flex;align-items:center;min-height:44px;margin:0;padding:0 11px;border:1px solid var(--border-strong);border-radius:var(--control-radius);color:var(--text)}
   .atlas-mobile-menu[open] summary {color:var(--accent);border-color:var(--accent)}
   .atlas-mobile-menu .atlas-navigation {position:absolute;inset:100% auto auto 0;z-index:5;width:min(100%,260px);max-height:70vh;padding:8px;background:var(--sidebar);border:1px solid var(--border);border-radius:8px;gap:8px}
   .atlas-mobile-menu .atlas-nav-group a {display:flex;align-items:center;min-height:44px}
@@ -137,7 +140,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-dashboard button {border:0;background:transparent;color:var(--text-muted);padding:7px 12px;white-space:nowrap;font-size:13px}
 .portfolio-dashboard button[aria-pressed=true],.portfolio-dashboard button:hover {background:var(--hover);color:var(--text-strong)}
 .portfolio-section-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.portfolio-action {background:var(--action);color:var(--action-text);border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700}
+.portfolio-action {background:var(--action);color:var(--action-text);border-radius:var(--control-radius);padding:5px 9px;font-size:12px;font-weight:650;box-shadow:var(--action-shadow)}
 .portfolio-action:hover {background:var(--action-hover);color:var(--action-text)}
 .portfolio-dashboard td,.portfolio-dashboard th {border-color:var(--border);padding:12px 4px}
 .portfolio-dashboard td:last-child,.portfolio-dashboard th:last-child {text-align:right}
@@ -161,7 +164,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-add-account[open] {flex-basis:100%}
 .portfolio-add-account form {max-width:440px;margin:8px 0}
 .portfolio-toolbar h1 {margin:0 auto 0 0}
-.portfolio-toolbar button {min-height:44px;background:transparent;color:var(--accent)}
+.portfolio-toolbar button {min-height:44px;background:transparent;color:var(--text-muted)}
 .portfolio-overview-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
 .portfolio-dashboard .portfolio-overview-cards > section:not(.overview-card) {grid-column:1/-1;min-width:0;margin:0}
 .portfolio-sales > a {display:inline-flex;align-items:center;min-height:44px;font-size:13px}
@@ -182,7 +185,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-chart-toolbar {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 14px;margin-top:20px}
 .portfolio-chart-periods {grid-column:1/-1}
 .portfolio-chart-toolbar button {min-height:36px;padding-inline:9px}
-.portfolio-chart-toolbar button[aria-pressed="true"] {color:var(--text-strong);background:var(--accent-surface);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.portfolio-chart-toolbar button[aria-pressed="true"] {color:var(--accent);background:var(--accent-surface)}
 .portfolio-chart-toolbar > .portfolio-reference > button {color:var(--accent)}
 .portfolio-source {margin:9px 0 0;font-size:12px}
 .portfolio-chart-coverage {margin:8px 0 0;color:var(--text-muted);font-size:12px}
@@ -207,9 +210,9 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-close-note span {color:var(--text-muted);font-size:12px}
 .portfolio-intraday {width:100%;min-width:0}
 .portfolio-subnav {display:flex;gap:3px;overflow:auto;margin-top:12px;padding:4px 0 6px;border-bottom:1px solid var(--border)}
-.portfolio-subnav a,.portfolio-related-menu summary {display:flex;align-items:center;min-height:44px;padding:6px 11px;white-space:nowrap;font-size:13px;color:var(--text-muted);border-radius:999px;border:1px solid transparent}
+.portfolio-subnav a,.portfolio-related-menu summary {display:flex;align-items:center;min-height:44px;padding:6px 11px;white-space:nowrap;font-size:13px;color:var(--text-muted);border-radius:var(--control-radius);border:1px solid transparent}
 .portfolio-subnav a:hover,.portfolio-subnav a:focus-visible {color:var(--text-strong);background:var(--input)}
-.portfolio-subnav a[aria-current="page"] {color:var(--accent);background:var(--accent-surface);font-weight:700}
+.portfolio-subnav a[aria-current="page"] {color:var(--accent);box-shadow:inset 0 -2px var(--accent);font-weight:700;border-radius:var(--control-radius) var(--control-radius) 0 0}
 .portfolio-related-links {display:flex;gap:3px;align-items:center;margin-inline-start:8px;padding-inline-start:8px;border-inline-start:1px solid var(--border)}
 .portfolio-related-menu,.portfolio-position-nav {display:none}
 @media (forced-colors:active) {
@@ -505,7 +508,8 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .trade-extra > dl {display:flex;flex-wrap:wrap;gap:8px 18px;margin:4px 48px 6px 41px;padding:9px 10px;border-radius:6px;background:var(--input)}
 .trade-extra dd {margin:3px 0;color:var(--text)}
 .sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.investment-primary {background:var(--action);color:var(--action-text);font-weight:700}
+.investment-primary {background:var(--action);color:var(--action-text);font-weight:650;box-shadow:var(--action-shadow);border-color:transparent}
+.investment-primary:hover {background:var(--action-hover);color:var(--action-text)}
 .transaction-entry {width:min(680px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;background:var(--panel);color:var(--text);border:1px solid var(--border-strong);border-radius:12px}
 .transaction-entry::backdrop {background:#000b}
 .transaction-entry-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
@@ -595,11 +599,13 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .portfolio-context,.investment-filters,.dividend-toolbar {column-gap:12px;row-gap:8px}
 .portfolio-context select,.investment-filters select,.ledger-account-picker select {min-height:44px;padding:8px 10px}
 .performance-panel .portfolio-controls button:not([aria-pressed="true"]),
-.dividend-views button:not([aria-pressed="true"]),.market-heading .market-actions .button:not(.investment-primary) {
-  border-color:var(--border);background:transparent;color:var(--text-muted)
+.dividend-views button:not([aria-pressed="true"]),.instrument-tabs button:not([aria-pressed="true"]),
+.market-heading .market-actions .button:not(.investment-primary) {
+  border-color:transparent;background:transparent;color:var(--text-muted)
 }
-.performance-panel .portfolio-controls button:hover,.dividend-views button:hover,
-.market-heading .market-actions .button:not(.investment-primary):hover {border-color:var(--accent);color:var(--text)}
+.performance-panel .portfolio-controls button:not([aria-pressed="true"]):hover,
+.dividend-views button:not([aria-pressed="true"]):hover,.instrument-tabs button:not([aria-pressed="true"]):hover,
+.market-heading .market-actions .button:not(.investment-primary):hover {background:var(--hover);color:var(--text)}
 .market-heading .market-actions .investment-primary:hover {color:var(--action-text)}
 .portfolio-ledger > a {display:inline-block;margin-top:12px;font-size:13px}
 .portfolio-closed {margin-top:12px;border-top:1px solid var(--border)}
@@ -634,14 +640,14 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .portfolio-subnav a,.portfolio-subnav summary {justify-content:center;min-height:48px;padding-inline:3px;white-space:normal;
     text-align:center;font-size:12px;line-height:1.15;overflow-wrap:anywhere}
   .portfolio-subnav .portfolio-desktop-sales,.portfolio-related-links {display:none}
-  .portfolio-subnav a[data-sales-active="true"] {color:var(--accent);background:var(--accent-surface);font-weight:700}
+  .portfolio-subnav a[data-sales-active="true"] {color:var(--accent);box-shadow:inset 0 -2px var(--accent);font-weight:700;border-radius:var(--control-radius) var(--control-radius) 0 0}
   .portfolio-related-menu {display:block;position:relative}
   .portfolio-related-menu summary {gap:4px;margin:0}
   .portfolio-related-menu[open] summary {background:var(--accent-surface);color:var(--accent)}
-  .portfolio-related-menu > div {position:absolute;z-index:4;inset:calc(100% + 4px) 0 auto auto;width:190px;padding:6px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 20px #23123622}
+  .portfolio-related-menu > div {position:absolute;z-index:4;inset:calc(100% + 4px) 0 auto auto;width:190px;padding:6px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:var(--floating-shadow)}
   .portfolio-related-menu > div a {justify-content:flex-start;padding-inline:12px;text-align:start}
   .portfolio-position-nav {display:flex;gap:6px;margin-top:8px;font-size:13px}
-  .portfolio-position-nav a {min-height:44px;align-content:center;border-radius:999px}
+  .portfolio-position-nav a {min-height:44px;align-content:center;border-radius:var(--control-radius)}
   .portfolio-position-nav a[aria-current="page"] {background:var(--accent-surface);color:var(--accent);font-weight:700}
 }
 @media (max-width:560px) {
@@ -649,7 +655,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .portfolio-page-heading {gap:6px}
   .portfolio-context {display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,.7fr) 44px;column-gap:8px}
   .portfolio-context > label:first-child {width:auto}
-  .portfolio-add-account summary {display:grid;place-items:center;min-height:44px;padding:0;border:1px solid var(--border-strong);border-radius:999px;font-size:20px}
+  .portfolio-add-account summary {display:grid;place-items:center;min-height:44px;padding:0;border:1px solid var(--border-strong);border-radius:var(--control-radius);font-size:20px}
   .portfolio-add-account summary span {display:none}
   .portfolio-add-account[open] {grid-column:1/-1}
   .portfolio-add-account[open] summary {width:44px}
