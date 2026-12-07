@@ -352,6 +352,7 @@ function demoXtbWorkbook(rows = [
     ['Stock sell', 'AMD.US', '2026-01-03 10:00:00', 'sale-test', 'CLOSE BUY 0.125/1 @ 224.75', '25', 'Stock'],
     ['Dividend', 'AMD.US', '2026-01-03 09:00:00', 'div-test', '', '2', 'Stock'],
     ['Withholding tax', 'AMD.US', '2026-01-03 09:00:00', 'tax-test', '', '-0.3', 'Stock'],
+    ['Dividend', 'AMD.US', '2026-01-03 09:00:00', 'zero-dividend-test', '', '0.0', 'Stock'],
     ['Stock purchase', 'AMD.US', '2026-01-02 10:00:00', 'buy-test', 'OPEN BUY AMD.US 0.25/1 @ 223.47', '-50', 'Stock', '-1'],
     ['Deposit', '', '2026-01-01 10:00:00', 'deposit-test', '', '100', ''],
     ['Free funds interest', '', '2026-01-02 10:00:00', 'interest-test', '', '1', ''],
@@ -394,6 +395,7 @@ test('XTB Excel upload reviews trades, fees and dividends before saving', async 
         withheld_tax: '0.3', external_reference: 'div-test'}],
     });
     const request = route.request().postDataJSON();
+    expect(request.payments).toHaveLength(1);
     if (request.transactions.length) expect(request.transactions).toMatchObject([
       {instrument_id: 'AMD.US', side: 'BUY', quantity: '0.25', price: '223.47', currency: 'USD', external_reference: 'buy-test',
         fees: '1', fee_currency: 'EUR'},
@@ -420,6 +422,7 @@ test('XTB Excel upload reviews trades, fees and dividends before saving', async 
     name: 'relatorio.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: demoXtbWorkbook(),
   });
   await expect(page.getByText(/Compras e vendas lidas · 2.*Outras linhas ignoradas · 2/)).toBeVisible();
+  await expect(page.getByText(/Linha 7 da XTB · Dividendo a zero/)).toBeVisible();
   await page.getByText('Ver linhas excluídas', {exact: true}).press('Enter');
   await expect(page.getByText('Depósitos e levantamentos', {exact: true})).toBeVisible();
   await expect(page.getByText('Juros sobre saldo e respetivas retenções', {exact: true})).toBeVisible();

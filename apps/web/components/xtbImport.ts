@@ -294,7 +294,10 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
     const comment = String(row[columns.comment] ?? '').trim();
     if (!side) {
       const amount = decimal(row[columns.amount]);
-      if (commission && amount && minor(amount) === 0n) return;
+      if (amount && minor(amount) === 0n) {
+        if (!commission) warnings.push(error + (dividend ? 'Dividendo' : 'Retenção') + ' a zero, sem movimento de caixa.');
+        return;
+      }
       const currency = currencyCode(row[columns.currency]);
       const originalDate = /^corr\s+\S+ .+\bfrom (\d{4}-\d{2}-\d{2})$/i.exec(comment)?.[1];
       const reversed = amount && (dividend && minor(amount) < 0n || tax && minor(amount) > 0n);

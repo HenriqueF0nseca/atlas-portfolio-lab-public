@@ -12,6 +12,24 @@ const workbook = [{sheet: 'Closed Positions', data: [['Symbol', 'Volume'], ['AMD
   ]}];
 
 describe('XTB cash operations workbook', () => {
+  it('reports zero-value dividend and tax entries without creating payments for them', () => {
+    const report = parseXtbWorkbook([{sheet: 'Cash Operations', data: [
+      ['Account currency: EUR'],
+      ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount'],
+      ['Dividend', 'EXAMPLE.US', '2026-02-02 12:00:00', 'zero-dividend', '', '0.0'],
+      ['Dividend tax', 'EXAMPLE.US', '2026-02-02 12:00:00', 'zero-tax', '', '-0,00'],
+      ['Dividend', 'EXAMPLE.US', '2026-02-03 12:00:00', 'paid-dividend', '', '0.05'],
+      ['Dividend tax', 'EXAMPLE.US', '2026-02-03 12:00:00', 'paid-tax', '', '-0.01'],
+    ]}]);
+    expect(report.warnings).toEqual([
+      expect.stringMatching(/Linha 3.*dividendo.*zero/i),
+      expect.stringMatching(/Linha 4.*retenção.*zero/i),
+    ]);
+    expect(xtbPayments(report, {'EXAMPLE.US': {id: 'EXAMPLE.US', currency: 'USD'}}, report.accountCurrency)).toMatchObject([
+      {external_reference: 'paid-dividend', received_amount: '0.04', withheld_tax: '0.01', currency: 'EUR'},
+    ]);
+  });
+
   it('finds the same running-balance discrepancy with either statement order', () => {
     const header = ['Type', 'Time', 'ID', 'Amount', 'Balance', 'Currency'];
     const rows = [
