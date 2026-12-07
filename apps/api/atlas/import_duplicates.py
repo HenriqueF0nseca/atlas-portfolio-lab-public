@@ -4,6 +4,7 @@ from unicodedata import normalize
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 REFERENCE_FIELDS = {'import_source', 'external_reference'}
+REPEATABLE_BROKERS = {'xtb', 'trading212', 'ibkr'}
 
 
 class ImportProvenance(BaseModel):
@@ -61,8 +62,8 @@ class DuplicateReview:
                 return 'error', f'Referência externa repetida na linha {self.in_batch[key]}.'
             self.in_batch[key] = line
             if key in self.references:
-                if key[0] == 'xtb' and self.references[key] == {exact_key(row, self.category)}:
-                    return 'duplicate', 'Esta operação da XTB já está registada com os mesmos dados.'
+                if key[0] in REPEATABLE_BROKERS and self.references[key] == {exact_key(row, self.category)}:
+                    return 'duplicate', 'Esta operação da corretora já está registada com os mesmos dados.'
                 return 'error', 'A referência externa já foi importada nesta conta.'
         comparable = self.by_amount.get(comparison_key(row, self.category), ())
         if any(key is None or previous is None or key[0] != previous[0] for previous in comparable):

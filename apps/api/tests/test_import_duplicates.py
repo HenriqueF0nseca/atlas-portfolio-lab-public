@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
@@ -7,14 +8,15 @@ from atlas.db import DividendPayment, ImportBatch, Portfolio, Session, Transacti
 from atlas.main import app
 
 
-def test_xtb_reimport_skips_exact_matches_and_keeps_new_rows_reversible():
+@pytest.mark.parametrize('broker', ['XTB', 'trading212', 'ibkr'])
+def test_broker_reimport_skips_exact_matches_and_keeps_new_rows_reversible(broker):
     seed()
     account = str(uuid4())
     path = f'/api/v1/portfolios/{account}/imports'
     trade = {'instrument_id': 'AMD.US', 'date': '2026-01-02', 'currency': 'USD', 'side': 'BUY',
-             'quantity': '1', 'price': '200', 'import_source': 'XTB', 'external_reference': 'test-buy'}
+             'quantity': '1', 'price': '200', 'import_source': broker, 'external_reference': 'test-buy'}
     payment = {'instrument_id': 'AMD.US', 'payment_date': '2026-01-03', 'currency': 'USD',
-               'received_amount': '2', 'import_source': 'XTB', 'external_reference': 'test-dividend'}
+               'received_amount': '2', 'import_source': broker, 'external_reference': 'test-dividend'}
 
     def batch(transactions, payments):
         return {'request_id': str(uuid4()), 'transactions': transactions, 'payments': payments}

@@ -135,7 +135,7 @@ function timestamp(cell: unknown) {
   if (Number.isFinite(instant.getTime()) && instant.toISOString().slice(0, 23) === full) return full;
 }
 
-async function readXtbWorkbook(file: File) {
+export async function readTradeWorkbook(file: File) {
   if (file.size > 5_000_000) throw new Error('O relatório Excel pode ter até 5 MB.');
   const [{default: readWorkbook}, {unzipSync}] = await Promise.all([import('read-excel-file/universal'), import('fflate')]);
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -151,17 +151,21 @@ async function readXtbWorkbook(file: File) {
     if (expanded > 20_000_000 || entries > 256) throw new Error();
     contents = await readWorkbook(bytes, {parseNumber: value => value});
   } catch {
-    throw new Error('Não foi possível ler o Excel. Escolhe um relatório .xlsx da xStation com até 5 MB.');
+    throw new Error('Não foi possível ler o Excel. Escolhe um ficheiro .xlsx com até 5 MB.');
   }
   return contents;
 }
 
 export async function readXtbFile(file: File) {
-  return parseXtbWorkbook(await readXtbWorkbook(file), file.name);
+  return parseXtbWorkbook(await readTradeWorkbook(file), file.name);
 }
 
 export async function readXtbCashFile(file: File) {
-  return parseXtbCashWorkbook(await readXtbWorkbook(file), file.name);
+  return parseXtbCashWorkbook(await readTradeWorkbook(file), file.name);
+}
+
+export function isXtbWorkbook(sheets: Sheet<string>[]) {
+  return sheets.some(sheet => cashSheets.has(normalized(sheet.sheet)));
 }
 
 function cashSheet(sheets: Sheet<string>[], required: (keyof typeof headers)[], filename?: string) {

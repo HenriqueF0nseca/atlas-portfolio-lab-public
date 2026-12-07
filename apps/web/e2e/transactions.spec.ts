@@ -475,6 +475,28 @@ test('XTB upload and destination automatically prepare the batch without currenc
   expect(previews).toBe(1);
 });
 
+test('Trading 212 CSV previews from the selected destination without manual mapping', async ({page}) => {
+  await page.route('**/api/v1/instruments/search?q=US0000000001', route => route.fulfill({json: {data: [
+    {id: 'DEMO.US', isin: 'US0000000001', currency: 'USD'},
+  ]}}));
+  await page.route('**/api/v1/portfolios/demo/imports/preview', route => {
+    expect(route.request().postDataJSON()).toMatchObject({transactions: [
+      {instrument_id: 'DEMO.US', currency: 'USD', quantity: '1', price: '10', import_source: 'trading212'},
+    ]});
+    return route.fulfill({json: {ready: {transactions: 1, payments: 0}, warnings: [], errors: [], preview_token: 'fixture'}});
+  });
+  await page.goto('/transactions?account=demo');
+  await page.getByText('Importar transações e dividendos', {exact: true}).click();
+  await page.getByLabel('Destino da importação').selectOption('demo');
+  await page.getByLabel('Carregar ficheiro de transações').setInputFiles({
+    name: 'trading212.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Action,Time,ISIN,Ticker,No. of shares,Price / share,Currency (Price / share),ID\n' +
+      'Market buy,2026-01-02 10:00:00,US0000000001,DEMO,1,10,USD,T-1'),
+  });
+  await expect(page.getByRole('region', {name: 'Pré-visualização da importação'})).toContainText('Operações validadas · 1');
+  await expect(page.getByText('Associar colunas', {exact: true})).toHaveCount(0);
+});
+
 test('XTB Excel cash upload asks for currency and sends only deposits and withdrawals', async ({page}) => {
   let inserted = false;
   const csv = ['referencia;data;tipo;moeda;valor', '"XTB:deposit-test";2026-01-02;DEPOSIT;EUR;15.125',
