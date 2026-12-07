@@ -329,7 +329,7 @@ test(`layouts handle dense positions and mixed currencies at ${width}px`, async 
   await expect(observations.getByRole('rowheader')).toHaveCount(4);
   await noOverflow();
 
-  await page.goto('/dividends?account=demo');
+  await page.goto('/dividends?account=demo&view=history');
   const dividendSummary = page.getByRole('region', {name: 'Resumo de dividendos'});
   await expect(dividendSummary.locator('dd')).toHaveCount(3);
   await expect(dividendSummary.getByText('NEXT.US · EODHD')).toBeVisible();

@@ -370,6 +370,49 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .dividend-overview .dividend-totals {margin:0;padding:0;background:transparent;border:0}
 .dividend-overview > div > small {color:var(--text-muted);overflow-wrap:anywhere}
 .dividend-overview .dividend-overview-link {width:max-content;min-height:44px;padding-inline:0;color:var(--accent);background:transparent;border-color:transparent;text-align:left;font-size:13px}
+.payment-calendar {min-width:0;font-variant-numeric:tabular-nums}
+.payment-calendar-top {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 18px;margin:6px 0 16px}
+.payment-calendar-top h2 {margin:0;font-size:clamp(20px,3vw,26px)}
+.payment-calendar-top h2::first-letter {text-transform:uppercase}
+.payment-calendar-navigation {display:flex;align-items:center;gap:4px}
+.payment-calendar-navigation button {min-width:44px;min-height:44px;background:var(--input);color:var(--text);border-color:var(--border)}
+.payment-calendar-navigation button:first-child,.payment-calendar-navigation button:last-child {font-size:20px;padding:0}
+.payment-calendar-highlights {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-bottom:16px}
+.payment-highlight {text-align:left;display:grid;gap:3px;min-width:0;padding:10px 12px;color:var(--text);background:var(--input);border:1px solid var(--border);border-inline-start:3px solid var(--positive)}
+.payment-highlight[data-predicted="true"] {border-inline-start-color:var(--accent)}
+.payment-highlight strong,.payment-highlight span {overflow-wrap:anywhere}
+.payment-highlight span {font-size:var(--type-detail);color:var(--text-muted)}
+.payment-calendar-legend {display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:8px;color:var(--text-muted);font-size:var(--type-detail)}
+.payment-calendar-legend span::before,.payment-agenda li time::before {content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:6px;background:var(--positive)}
+.payment-calendar-legend [data-predicted="true"]::before,.payment-agenda [data-predicted="true"] time::before {background:var(--accent)}
+.payment-calendar-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));overflow:hidden;border:1px solid var(--border);border-radius:var(--control-radius)}
+.payment-weekday {padding:8px 2px;text-align:center;background:var(--input);font-size:var(--type-detail);color:var(--text-muted)}
+.payment-day {min-height:70px;min-width:0;padding:5px;border-top:1px solid var(--border);border-inline-end:1px solid var(--border)}
+.payment-day:nth-child(7n) {border-inline-end:none}
+.payment-day-outside {background:var(--input)}
+.payment-day-number {display:grid;place-items:center;width:22px;height:22px;font-size:var(--type-detail)}
+.payment-day[data-today="true"] .payment-day-number {background:var(--action);color:var(--action-text);border-radius:50%}
+.payment-day-event {display:block;margin-top:3px;padding:2px 4px;border-radius:4px;font-size:var(--type-detail);font-weight:600;background:color-mix(in srgb,var(--positive) 10%,var(--panel));color:var(--positive)}
+.payment-day-event > * {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.payment-day-event[data-predicted="true"] {background:var(--accent-surface);color:var(--accent)}
+.payment-day-more {font-size:var(--type-detail);color:var(--text-muted)}
+.payment-agenda {margin-top:20px}
+.payment-agenda ul {list-style:none;padding:0;margin:0}
+.payment-agenda li {display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,42%);gap:10px;align-items:center;min-height:52px;padding-block:6px;border-top:1px solid var(--border)}
+.payment-agenda li time {font-weight:600;color:var(--text-muted);font-size:var(--type-detail);white-space:nowrap}
+.payment-agenda li small {display:block;font-size:var(--type-detail);color:var(--text-muted)}
+.payment-agenda li a,.payment-agenda li strong {overflow-wrap:anywhere}
+.payment-agenda li a {display:inline-flex;align-items:center;min-height:32px}
+.payment-agenda li strong {text-align:end}
+@media(max-width:640px) {
+  .payment-day {padding:3px;min-height:45px}
+  .payment-day-event {display:inline-block;width:7px;height:7px;padding:0;margin:2px 2px 0 0;border-radius:50%;background:var(--positive);font-size:0;vertical-align:top}
+  .payment-day-event > * {display:none}
+  .payment-day-event[data-predicted="true"] {background:var(--accent)}
+  .payment-day-more {vertical-align:top;font-size:10px}
+  .payment-agenda li a {min-height:44px}
+}
+
 .dividend-months {container-type:inline-size;margin:16px 0}
 .dividend-month-heading {margin-bottom:10px;font-size:13px}
 .dividend-year-note {margin:0 0 8px}

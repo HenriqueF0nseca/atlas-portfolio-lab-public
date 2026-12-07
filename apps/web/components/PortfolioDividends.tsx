@@ -8,6 +8,7 @@ import {api} from './api';
 import {ReceivedDividends, DividendProjection} from './DividendCash';
 import DividendMonths from './DividendMonths';
 import DividendMetrics from './DividendMetrics';
+import DividendPaymentCalendar from './DividendPaymentCalendar';
 import {DividendMonthComparison, DividendQuarters} from './DividendCalendarTotals';
 import AccountRouteSelect from './AccountRouteSelect';
 import {portfolioLink} from './portfolioLinks';
@@ -85,8 +86,8 @@ export default function PortfolioDividends({hidden: hiddenLocally = false, accou
   const year = Number.isInteger(requestedYear) && requestedYear >= currentYear - 9 && requestedYear <= currentYear
     ? requestedYear : currentYear;
   const requestedView = query.get('view');
-  const mode = requestedView === 'received' || requestedView === 'projection' || requestedView === 'declared' || requestedView === 'metrics'
-    ? requestedView : 'history';
+  const mode = requestedView === 'received' || requestedView === 'projection' || requestedView === 'declared' ||
+    requestedView === 'metrics' || requestedView === 'history' ? requestedView : 'calendar';
   const declared = mode === 'declared';
   const eventMode = mode === 'history' || declared;
   const selectedUnit = query.get('divCurrency') ?? '';
@@ -161,18 +162,21 @@ export default function PortfolioDividends({hidden: hiddenLocally = false, accou
         currentYear={currentYear} hidden={hidden} showView={view => update({view, month: undefined})}/>}
       <div className="dividend-toolbar">
       <div className="dividend-views" role="group" aria-label="Vista dos dividendos">
-        <button aria-pressed={mode === 'history'} onClick={() => update({view: 'history', month: undefined})}>Histórico estimado</button>
-        <button aria-pressed={declared} onClick={() => update({view: 'declared', month: undefined})}>Declarados</button>
+        <button aria-pressed={mode === 'calendar'} onClick={() => update({view: undefined, month: undefined})}>Calendário</button>
         <button aria-pressed={mode === 'received'} onClick={() => update({view: 'received', month: undefined})}>Recebidos</button>
         <button aria-pressed={mode === 'projection'} onClick={() => update({view: 'projection', month: undefined})}>Previsão</button>
+        <button aria-pressed={mode === 'history'} onClick={() => update({view: 'history', month: undefined})}>Histórico estimado</button>
+        <button aria-pressed={declared} onClick={() => update({view: 'declared', month: undefined})}>Declarados</button>
         <button aria-pressed={mode === 'metrics'} onClick={() => update({view: 'metrics', month: undefined})}>Métricas</button>
       </div>
-      {mode !== 'projection' && mode !== 'metrics' && <div className="dividend-year">
+      {(mode === 'received' || eventMode) && <div className="dividend-year">
         <button aria-label="Ano anterior" disabled={year <= currentYear - 9} onClick={() => changeYear(-1)}>‹</button>
         <strong>{year}</strong>
         <button aria-label="Ano seguinte" disabled={year >= currentYear} onClick={() => changeYear(1)}>›</button>
       </div>}
       </div>
+      {mode === 'calendar' && <DividendPaymentCalendar key={account} account={account} hidden={hidden}
+        requestedMonth={query.get('paymentMonth')} onMonth={paymentMonth => update({paymentMonth})}/>}
       {mode === 'received' && <ReceivedDividends key={account + ':' + year} account={account} year={year} hidden={hidden}
         month={month} setMonth={setMonth} unit={unit} onFilter={update} onMoveYear={moveYear} focusMonth={focusMonth}/>}
       {mode === 'projection' && <DividendProjection key={account} account={account} hidden={hidden} unit={unit} status={status} onFilter={update}/>}
@@ -206,7 +210,7 @@ export default function PortfolioDividends({hidden: hiddenLocally = false, accou
           <p className="muted">Fonte dos eventos · {result.source}</p>
         </>}
       </>}
-      {!declared && mode !== 'projection' && month !== undefined && <DividendMonthComparison
+      {(mode === 'history' || mode === 'received') && month !== undefined && <DividendMonthComparison
         account={account} year={year} month={month} unit={unit} hidden={hidden}/>}
     </section>
   </>;

@@ -72,7 +72,7 @@ test('dividend views distinguish dates, totals and partial coverage on a respons
     scheduled: [{instrument: 'TEST.US', ex_date: date('12-15'), payment_date: null, amount: null, currency: null,
       quantity: '1', status: 'date_announced'}],
   }}));
-  await page.goto('/dividends?account=demo');
+  await page.goto('/dividends?account=demo&view=history');
 
   const grid = page.locator('.dividend-month-grid');
   await expect(grid.getByRole('button')).toHaveCount(12);
@@ -145,7 +145,7 @@ test('calendar filters survive reload and keyboard focus crosses the year bounda
       {instrument: 'EUR.FUND', date: stamp, payment_date: null, quantity: '1', gross_estimate: '3', currency: 'EUR'},
     ], monthly: {[stamp.slice(0, 7)]: {USD: '12', EUR: '3'}}, unavailable: [], source: 'TEST', stale: false}});
   });
-  await page.goto(`/dividends?account=demo&year=${year - 1}&month=12`);
+  await page.goto(`/dividends?account=demo&view=history&year=${year - 1}&month=12`);
   await page.getByLabel('Moeda dos dividendos').selectOption('EUR');
   await page.getByLabel('Estado do pagamento').selectOption('undated');
   await expect(page.locator('.dividend-calendar > .dividend-totals')).toContainText('3,00');
@@ -179,7 +179,7 @@ test('monthly comparison separates received and forecast by currency and quarter
   await page.route('**/api/v1/portfolios/demo/dividend-projection', route => route.fulfill({json: {scheduled: [
     {payment_date: stamp, amount: '7', currency: 'EUR'}, {ex_date: stamp, payment_date: null, amount: null},
   ]}}));
-  await page.goto(`/dividends?account=demo&month=${month}`);
+  await page.goto(`/dividends?account=demo&view=history&month=${month}`);
   const comparison = page.getByRole('region', {name: 'Recebido e previsto no mês'});
   await expect(comparison.getByRole('row', {name: /USD/}).getByText(/3,00/)).toBeVisible();
   await expect(comparison.getByRole('row', {name: /EUR/}).getByText(/7,00/)).toBeVisible();
@@ -222,7 +222,7 @@ test('a calendar source link opens the precise dividend event in the asset', asy
     if (url.pathname.endsWith('/instruments/EVENT.US/quote')) return route.fulfill({json: {data: []}});
     return route.fulfill({json: []});
   });
-  await page.goto('/dividends?account=demo');
+  await page.goto('/dividends?account=demo&view=history');
   await page.getByRole('link', {name: 'EODHD', exact: true}).click();
   await expect(page).toHaveURL(/#dividend-event-exact-event$/);
   await expect(page.locator('#dividend-event-exact-event')).toBeFocused();

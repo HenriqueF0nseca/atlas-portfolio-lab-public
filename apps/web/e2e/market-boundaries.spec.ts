@@ -90,7 +90,7 @@ test('retries the dividend calendar and distinguishes an empty response', async 
   await page.route('**/api/v1/portfolios/demo/dividends?*', route => ++attempts === 1
     ? route.fulfill({status: 503, json: {detail: 'Calendário temporariamente indisponível.'}})
     : route.fulfill({json: {data: [], monthly: {}, unavailable: [], source: 'FIXTURE FICTÍCIA', stale: false}}));
-  await page.goto('/dividends?account=demo');
+  await page.goto('/dividends?account=demo&view=history');
   await expect(page.getByRole('alert').filter({hasText: 'Calendário temporariamente indisponível.'})).toBeVisible();
   await page.getByRole('button', {name: 'Tentar novamente'}).click();
   await expect(page.getByText('Sem eventos disponíveis para o período.')).toBeVisible();
