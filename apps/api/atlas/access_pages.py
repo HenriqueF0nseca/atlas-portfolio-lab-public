@@ -53,8 +53,9 @@ if (output) {
 """
 
 
-def page(title, contents, *, status=200):
+def page(title, contents, *, status=200, google_redirect=False):
     nonce = token_urlsafe(16)
+    form_targets = "'self' https://accounts.google.com" if google_redirect else "'self'"
     return HTMLResponse(f"""<!doctype html><html lang="pt-PT"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/atlas-192.png">
@@ -63,7 +64,7 @@ def page(title, contents, *, status=200):
 <script nonce="{nonce}">{PAGE_SCRIPT}</script></body></html>""", status_code=status, headers={
         'Cache-Control': 'no-store',
         'Content-Security-Policy': f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
-                                   "manifest-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+                                   f"manifest-src 'self'; img-src 'self'; form-action {form_targets}; base-uri 'none'; frame-ancestors 'none'",
         'Referrer-Policy': 'same-origin',
     })
 
@@ -100,7 +101,7 @@ autocomplete="username" autocapitalize="none" spellcheck="false">
 <input id="password" name="password" type="password" required maxlength="128" autocomplete="{password_mode}"
 {'aria-describedby="rules"' if creating else ''}{minlength}>
 <button>{button}</button>{'<p id="wait" aria-live="polite"></p>' if join else ''}</form>
-{links}""", status=status)
+{links}""", status=status, google_redirect=google == 'web')
 
 
 def recovery_page(error='', status=200):

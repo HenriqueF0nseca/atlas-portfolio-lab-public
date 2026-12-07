@@ -59,8 +59,12 @@ def test_google_login_registers_an_isolated_account_and_checks_state(monkeypatch
     root = '/api/v1/portfolios'
     try:
         with TestClient(app, base_url=ORIGIN) as first, TestClient(app, base_url=ORIGIN) as second:
-            assert 'Continuar com Google' in first.get('/entrar').text
-            assert 'Continuar com Google' not in first.get('/entrar', headers={'User-Agent': 'Android; wv)'}).text
+            login_page = first.get('/entrar')
+            assert 'Continuar com Google' in login_page.text
+            assert "form-action 'self' https://accounts.google.com;" in login_page.headers['Content-Security-Policy']
+            embedded = first.get('/entrar', headers={'User-Agent': 'Android; wv)'})
+            assert 'Continuar com Google' not in embedded.text
+            assert "form-action 'self';" in embedded.headers['Content-Security-Policy']
             assert first.post('/entrar/google', data={}).status_code == 403
             state = start(first)
             assert callback(second, state).status_code == 400

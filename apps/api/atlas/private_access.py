@@ -470,6 +470,7 @@ def access(request: Request):
         return unavailable()
     if not request.state.signed_in:
         return RedirectResponse('/entrar', status_code=303)
+    google_redirect = False
     if request.state.owner:
         options = '<p><a href="/convites">Gerir convites</a></p><p><a href="/acesso/utilizadores">Gerir acessos</a></p>'
     else:
@@ -482,12 +483,13 @@ def access(request: Request):
         if account and account.has_google:
             options += '<p>Conta Google associada.</p>'
         elif account and google_option(request) == 'web':
+            google_redirect = True
             options += """<form class="google-link" action="/acesso/google" method="post">
 <label for="google-password">Palavra-passe do Atlas</label>
 <input id="google-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
 <button>Associar conta Google</button></form>"""
     return page('O teu acesso', f"""{options}<p><a href="/portfolio">Abrir carteira</a></p>
-<form method="post" action="/sair"><button>Terminar sessão</button></form>""")
+<form method="post" action="/sair"><button>Terminar sessão</button></form>""", google_redirect=google_redirect)
 
 
 @router.get('/acesso/recuperacao')
