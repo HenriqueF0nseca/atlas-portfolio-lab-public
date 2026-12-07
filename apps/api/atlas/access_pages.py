@@ -91,6 +91,8 @@ value="{escape(token, quote=True)}" required maxlength="43" autocomplete="off"><
     if google == 'web':
         google_button = """<form class="google-login" action="/entrar/google" method="post">
 <button><img src="/google-g.png" width="18" height="18" alt="">Continuar com Google</button></form>"""
+        if not creating:
+            google_button += '<p>Se já tens conta no Atlas, entra com a tua palavra-passe para associar o Google.</p>'
     elif google == 'embedded':
         google_button = '<p>Para entrar com Google, abre o Atlas no navegador do telemóvel.</p>'
     intro = '<p>Acompanha a tua carteira, transações e dividendos.</p>' if not creating else ''

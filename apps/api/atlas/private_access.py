@@ -383,7 +383,7 @@ def privacy():
 <h2>Acesso com Google</h2>
 <p>Ao entrares com Google, o Atlas usa o identificador da tua conta Google para reconhecer o teu acesso.
 O Google inclui o teu e-mail na resposta de autenticação. O Atlas não guarda esse e-mail nem os tokens do Google.</p>
-<p>O Atlas usa um cookie de sessão para manter a tua ligação. Em Definições podes exportar os dados da carteira.</p>
+<p>O Atlas usa um cookie de sessão para manter a tua ligação. Em Transações podes exportar os dados da conta.</p>
 <p><a href="/entrar">Voltar à entrada</a></p>""")
 
 
