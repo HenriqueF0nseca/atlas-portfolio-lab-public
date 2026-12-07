@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import {useId, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 import {api, ApiError} from './api';
 import type {AccountOption} from './AccountSelect';
 import {defaultTradeMapping, parseTradeCsv, requiredTradeFields, tradeCsvFields, tradeCsvSignature, tradesFromCsv,
@@ -50,8 +50,6 @@ export default function PortfolioImport({accounts = [], onImported}: {
   const [csvText, setCsvText] = useState('');
   const [fileName, setFileName] = useState('');
   const [xtb, setXtb] = useState<Awaited<ReturnType<typeof readXtbFile>>>();
-  const [missingListings, setMissingListings] = useState<string[]>([]);
-  const [listingCodes, setListingCodes] = useState<Record<string, string>>({});
   const [reviewedXtb, setReviewedXtb] = useState<{transactions: ReturnType<typeof xtbTransactions>;
     payments: ReturnType<typeof xtbPayments>}>();
   const [dividendsOnly, setDividendsOnly] = useState(false);
@@ -64,6 +62,9 @@ export default function PortfolioImport({accounts = [], onImported}: {
   const pending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const id = useId();
+  useEffect(() => {
+    if (xtb && destination) formRef.current?.requestSubmit();
+  }, [xtb, destination, dividendsOnly]);
   const physicalLine = (issue: ImportIssue) => {
     if (!issue.line) return issue;
     const row = issue.category === 'payments' && format === 'xtb' ? xtb?.payments[issue.line - 1]
@@ -122,8 +123,6 @@ export default function PortfolioImport({accounts = [], onImported}: {
     setCsv(undefined);
     setCsvText('');
     setXtb(undefined);
-    setMissingListings([]);
-    setListingCodes({});
     setReviewedXtb(undefined);
     setDividendsOnly(false);
     setFileName('');
@@ -204,13 +203,14 @@ export default function PortfolioImport({accounts = [], onImported}: {
       } else if (format === 'xtb') {
         if (!xtb) throw new Error('Escolhe um relatório Excel da XTB.');
         const report = dividendsOnly ? {...xtb, trades: []} : xtb;
-        const currency = report.accountCurrency ?? String(data.get('xtb-currency') ?? '').trim().toUpperCase();
+        if (needsXtbCurrency) {
+          throw new Error('O Atlas não encontrou a moeda da conta. Carrega o Excel original exportado pela xStation, com a folha Posições abertas ou com o nome original.');
+        }
         const symbols = [...new Set([...report.trades, ...report.payments].map(row => row.symbol))];
-        const {listings, missing} = await resolveXtbListings(symbols, listingCodes, api);
-        setMissingListings(missing);
-        if (missing.length) throw new Error('Confirma a listagem do Atlas para os códigos por identificar.');
-        const transactions = xtbTransactions(report, listings, currency);
-        const payments = xtbPayments(report, listings, currency);
+        const {listings, missing} = await resolveXtbListings(symbols, api);
+        if (missing.length) throw new Error('O fornecedor ainda não confirmou estas listagens da XTB: ' + missing.join(', ') + '.');
+        const transactions = xtbTransactions(report, listings, report.accountCurrency);
+        const payments = xtbPayments(report, listings, report.accountCurrency);
         setReviewedXtb({transactions, payments});
         payload = {...account, transactions, payments};
       } else {
@@ -269,7 +269,6 @@ export default function PortfolioImport({accounts = [], onImported}: {
       setCsvText('');
       setXtb(undefined);
       setFileName('');
-      setListingCodes({});
       setReviewedXtb(undefined);
       setDividendsOnly(false);
       request.current = null;
@@ -288,7 +287,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
     <h2>Importação em lote</h2>
     <details>
       <summary>Importar transações e dividendos</summary>
-      <p>Ordene as operações mais antigas primeiro e preserve a ordem de execução dentro de cada dia.</p>
+      {format !== 'xtb' && <p>Ordene as operações mais antigas primeiro e preserve a ordem de execução dentro de cada dia.</p>}
       <form ref={formRef} onSubmit={submit} onChange={() => {setPreview(undefined); setValidation([]); setError(''); setMappingNotice('');}}>
         <label>Destino da importação<select value={destination} disabled={busy} onChange={event => setDestination(event.target.value)}>
           <option value="">Criar conta</option>{accounts.filter(account => !account.archived_at && account.id !== 'aggregated').map(account =>
@@ -299,7 +298,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
         <label>Formato do lote<select value={format} disabled={busy} onChange={event => {
           setFormat(event.target.value as typeof format);
           setCsv(undefined); setCsvText(''); setXtb(undefined); setFileName('');
-          setMissingListings([]); setListingCodes({}); setReviewedXtb(undefined); setDividendsOnly(false);
+          setReviewedXtb(undefined); setDividendsOnly(false);
         }}><option value="json">JSON</option><option value="csv">CSV de transações</option>
           <option value="xtb">Excel da XTB</option></select></label>
         <label>Carregar ficheiro de transações<input type="file" name="trade-file" accept=".csv,.xlsx" disabled={busy}
@@ -324,22 +323,14 @@ export default function PortfolioImport({accounts = [], onImported}: {
           </details>}
           {xtb && xtb.payments.length > 0 && xtb.trades.length > 0 && <label className="import-inline-choice">
             <input type="checkbox" checked={dividendsOnly} disabled={busy} onChange={event => {
-              setDividendsOnly(event.target.checked); setMissingListings([]);
+              setDividendsOnly(event.target.checked);
             }}/> Importar apenas dividendos
           </label>}
           {xtb?.accountCurrency && <p>Moeda indicada no relatório · {xtb.accountCurrency}</p>}
-          {needsXtbCurrency && <label>Moeda da conta XTB<input name="xtb-currency" maxLength={3}
-            pattern="[A-Za-z]{3}" placeholder="EUR" required readOnly={busy}/></label>}
           {xtb && xtb.warnings.length > 0 && <div>
             <p>Linhas que precisam de revisão no relatório</p>
             <ul>{xtb.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
           </div>}
-          {missingListings.length > 0 && <fieldset><legend>Confirmar listagens</legend>
-            <p>Pesquisa o ativo no Atlas e indica o código da listagem que corresponde ao relatório.</p>
-            {missingListings.map(symbol => <label key={symbol}>Listagem para {symbol}<input maxLength={80}
-              value={listingCodes[symbol] ?? ''} readOnly={busy} required
-              onChange={event => setListingCodes(previous => ({...previous, [symbol]: event.target.value}))}/></label>)}
-          </fieldset>}
         </> : <>
           <label>Transações em CSV<textarea key="csv" name="batch" rows={6} required readOnly={busy} maxLength={2_000_000} value={csvText}
             aria-invalid={batchInvalid || undefined} aria-describedby={batchInvalid ? descriptions : undefined}
@@ -381,7 +372,9 @@ export default function PortfolioImport({accounts = [], onImported}: {
             {mappingNotice && <p role="status">{mappingNotice}</p>}
           </fieldset>}
         </>}
-        <button disabled={busy || (format === 'xtb' && !xtb)}>{busy ? 'A processar…' : 'Validar lote'}</button>
+        {(format !== 'xtb' || !destination || (error && xtb)) &&
+          <button disabled={busy || (format === 'xtb' && !xtb)}>{busy ? 'A processar…' : error && destination && xtb ? 'Tentar novamente' : 'Validar lote'}</button>}
+        {format === 'xtb' && destination && busy && <p role="status">A preparar a pré-visualização…</p>}
         <button type="button" disabled={busy} onClick={() => {
           formRef.current?.reset();
           setPreview(undefined);
@@ -391,8 +384,6 @@ export default function PortfolioImport({accounts = [], onImported}: {
           setCsvText('');
           setXtb(undefined);
           setFileName('');
-          setMissingListings([]);
-          setListingCodes({});
           setReviewedXtb(undefined);
           setDividendsOnly(false);
           setMapping({});

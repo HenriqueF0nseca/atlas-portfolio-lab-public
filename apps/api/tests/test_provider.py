@@ -20,6 +20,21 @@ def test_missing_key_and_search_outage():
     def response(req):return httpx.Response(503)
     with pytest.raises(ProviderError):run(EODHD('secret',httpx.MockTransport(response)).search('AMD'))
 
+def test_search_can_target_one_exchange():
+    def response(req):
+        assert req.url.params['exchange'] == 'XETRA'
+        return httpx.Response(200, json=[{'Code': 'EXAMPLE', 'Exchange': 'XETRA', 'Name': 'Fixture', 'Currency': 'EUR'}])
+
+    assert run(EODHD('secret', httpx.MockTransport(response)).search('EXAMPLE', exchange='XETRA'))[0]['id'] == 'EXAMPLE.XETRA'
+
+def test_exchange_catalog_preserves_provider_code_and_denomination():
+    def response(req):
+        assert req.url.path == '/api/exchange-symbol-list/US'
+        return httpx.Response(200, json=[{'Code': 'EXAMPLE', 'Exchange': 'NASDAQ', 'Name': 'Fixture', 'Currency': 'USD'}])
+
+    listings = run(EODHD('secret', httpx.MockTransport(response)).exchange_listings('US'))
+    assert listings == [{'id': 'EXAMPLE.US', 'name': 'Fixture', 'currency': 'USD', 'exchange': 'US'}]
+
 def test_invalid_prices():
     def response(req):return httpx.Response(200,json=[{'date':'2026-01-02','close':-1}])
     with pytest.raises(ProviderError):run(EODHD('secret',httpx.MockTransport(response)).prices('AMD.US','2026-01-02','2026-01-03'))

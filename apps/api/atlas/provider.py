@@ -47,7 +47,7 @@ def cooldown_seconds(response):
 
 
 class MarketDataProvider(Protocol):
-    async def search(self, query: str): ...
+    async def search(self, query: str, *, exchange: str | None = None): ...
     async def prices(self, symbol: str, start: str, end: str): ...
     async def dividends(self, symbol: str, start: str, end: str): ...
 
@@ -145,15 +145,27 @@ class EODHD:
             raise ProviderError('Resposta de mudanças de ticker inválida.') from None
         return changes
 
-    async def search(self, query):
-        rows = await self.request('search/'+quote(query,safe=''), {'limit':30})
+    async def search(self, query, *, exchange=None):
+        params = {'limit': 30}
+        if exchange:
+            params['exchange'] = exchange
+        rows = await self.request('search/'+quote(query,safe=''), params)
+        return self.listing_metadata(rows)
+
+    async def exchange_listings(self, exchange):
+        rows = await self.request('exchange-symbol-list/' + quote(exchange, safe=''), {})
+        return self.listing_metadata(rows, exchange=exchange)
+
+    @staticmethod
+    def listing_metadata(rows, *, exchange=None):
         results = []
         try:
             for row in rows:
                 if not row.get('Currency'):
                     continue
-                instrument = {'id': row['Code'] + '.' + row['Exchange'], 'name': row['Name'],
-                              'currency': row['Currency'], 'exchange': row['Exchange']}
+                market = exchange or row['Exchange']
+                instrument = {'id': row['Code'] + '.' + market, 'name': row['Name'],
+                              'currency': row['Currency'], 'exchange': market}
                 isin = row.get('ISIN')
                 instrument_type = row.get('Type')
                 if isinstance(isin, str) and re.fullmatch(r'[A-Z]{2}[A-Z0-9]{9}[0-9]', isin):
@@ -164,7 +176,7 @@ class EODHD:
                     instrument['primary_listing'] = row['isPrimary']
                 results.append(instrument)
             return results
-        except (KeyError,TypeError):
+        except (AttributeError, KeyError, TypeError):
             raise ProviderError('Resposta de pesquisa inválida') from None
 
     async def financial_statements(self, symbol):

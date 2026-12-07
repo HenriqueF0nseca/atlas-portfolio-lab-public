@@ -441,6 +441,40 @@ test('XTB Excel upload reviews trades, fees and dividends before saving', async 
   expect(saves).toBe(1);
 });
 
+test('XTB upload and destination automatically prepare the batch without currency or listing fields', async ({page}) => {
+  let previews = 0;
+  await page.route('**/api/v1/instruments/metadata?*', route => route.fulfill({json: {data: {}}}));
+  await page.route('**/api/v1/instruments/search?q=DEMOFUND&exchange=XETRA', route => route.fulfill({json: {data: [
+    {id: 'DEMOFUND.F', currency: 'EUR', instrument_type: 'ETF'},
+    {id: 'DEMOFUND.XETRA', currency: 'EUR', instrument_type: 'ETF'},
+  ]}}));
+  await page.route('**/api/v1/portfolios/demo/imports/preview', route => {
+    previews++;
+    expect(route.request().postDataJSON()).toMatchObject({
+      transactions: [{instrument_id: 'DEMOFUND.XETRA', currency: 'EUR', side: 'BUY'}],
+      payments: [{instrument_id: 'DEMOFUND.XETRA', currency: 'EUR', received_amount: '2'}],
+    });
+    return route.fulfill({json: {ready: {transactions: 1, payments: 1}, warnings: [], errors: [], preview_token: 'fixture'}});
+  });
+  await page.goto('/transactions?account=demo');
+  await page.getByText('Importar transações e dividendos', {exact: true}).click();
+  await page.getByLabel('Carregar ficheiro de transações').setInputFiles({
+    name: 'EUR_123_2026-01-01_2026-02-28.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: demoXtbWorkbook([
+      ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount'],
+      ['ETF purchase', 'DEMOFUND.DE', '2026-01-02 10:00:00', 'trade-fixture', 'OPEN BUY 1 @ 10', '-10'],
+      ['Dividend', 'DEMOFUND.DE', '2026-02-02 10:00:00', 'payment-fixture', '', '2'],
+    ]),
+  });
+  await page.getByLabel('Destino da importação').selectOption('demo');
+  await expect(page.getByRole('region', {name: 'Pré-visualização da importação'})).toContainText('Operações validadas · 1');
+  await expect(page.getByLabel('Moeda da conta XTB')).toHaveCount(0);
+  await expect(page.getByText('Confirmar listagens', {exact: true})).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Confirmar importação'})).toBeEnabled();
+  expect(previews).toBe(1);
+});
+
 test('XTB Excel cash upload asks for currency and sends only deposits and withdrawals', async ({page}) => {
   let inserted = false;
   const csv = ['referencia;data;tipo;moeda;valor', '"XTB:deposit-test";2026-01-02;DEPOSIT;EUR;15.125',

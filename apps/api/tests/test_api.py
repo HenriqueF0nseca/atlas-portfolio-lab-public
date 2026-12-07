@@ -142,6 +142,39 @@ def test_money_boundary_round_trips_eight_places_without_silent_rounding():
             db.execute(delete(Portfolio).where(Portfolio.id == account))
 
 
+def test_metadata_discovers_exact_requested_listings_in_one_catalog_call(monkeypatch):
+    from uuid import uuid4
+    from sqlalchemy import delete
+    from atlas.db import Instrument
+    from atlas.main import provider
+
+    stem = 'XTB' + uuid4().hex[:8].upper()
+    symbols = [stem + suffix + '.XETRA' for suffix in ('A', 'B', 'C', 'D')]
+    alien = stem + 'E.XETRA'
+    observed = []
+
+    async def listings(exchange):
+        observed.append(exchange)
+        return [{'id': code, 'name': 'Fixture', 'exchange': exchange, 'currency': 'EUR'}
+                for code in [*symbols[:3], alien]]
+
+    monkeypatch.setattr(provider, 'exchange_listings', listings)
+    path = '/api/v1/instruments/metadata'
+    params = [('symbols', symbol) for symbol in symbols]
+    try:
+        assert client.get(path, params=params).raise_for_status().json()['data'] == {}
+        assert observed == []
+        discovered = client.get(path, params=[*params, ('discover', 'true')]).raise_for_status().json()
+        assert set(discovered['data']) == set(symbols[:3])
+        assert discovered['missing'] == [symbols[3]]
+        assert observed == ['XETRA']
+        assert set(client.get(path, params=params).raise_for_status().json()['data']) == set(symbols[:3])
+        assert client.get(path, params={'symbols': alien}).raise_for_status().json()['data'] == {}
+    finally:
+        with Session.begin() as db:
+            db.execute(delete(Instrument).where(Instrument.id.in_(symbols + [alien])))
+
+
 def test_market_search_prioritises_exact_listings_and_preserves_original_spelling(monkeypatch):
     from unicodedata import normalize
     from uuid import uuid4

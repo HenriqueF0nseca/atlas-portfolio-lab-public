@@ -12,6 +12,24 @@ const workbook = [{sheet: 'Closed Positions', data: [['Symbol', 'Volume'], ['AMD
   ]}];
 
 describe('XTB cash operations workbook', () => {
+  it('reads the account currency from the Open Positions summary and prefers it to the filename', () => {
+    const sheets = [{sheet: 'Cash Operations', data: [
+      ['Type', 'Ticker', 'Time', 'ID', 'Comment', 'Amount'],
+      ['Dividend', 'EXAMPLE.US', '2026-02-02', 'payment', '', '2'],
+      ['Deposit', '', '2026-02-03', 'deposit', '', '10'],
+    ]}, {sheet: 'Open Positions', data: [
+      ['Product', 'Metric', 'Amount', 'Currency'],
+      ['My Trades', 'Open position value', '0', 'EUR'],
+    ]}];
+    const name = 'USD_123_2026-01-01_2026-02-28.xlsx';
+    expect(parseXtbWorkbook(sheets, name).accountCurrency).toBe('EUR');
+    expect(parseXtbCashWorkbook(sheets, name).accountCurrency).toBe('EUR');
+    expect(parseXtbWorkbook(sheets.slice(0, 1), name).accountCurrency).toBe('USD');
+    expect(parseXtbWorkbook(sheets.slice(0, 1), 'EUR_portfolio.xlsx').accountCurrency).toBeUndefined();
+    expect(parseXtbWorkbook([{...sheets[0], data: [['Currency', 'USD'], ...sheets[0].data]}, sheets[1]], name)
+      .accountCurrency).toBeUndefined();
+  });
+
   it('reports zero-value dividend and tax entries without creating payments for them', () => {
     const report = parseXtbWorkbook([{sheet: 'Cash Operations', data: [
       ['Account currency: EUR'],
@@ -215,13 +233,21 @@ describe('XTB cash operations workbook', () => {
     expect(() => parseXtbWorkbook([closed, {...sheet, data: [...sheet.data, sameTime]}])).toThrow(/mesma hora/);
   });
 
-  it('uses exact matching for the listing and lets the user correct a broker code', async () => {
+  it('resolves broker market codes and a verified ticker alias, without picking another market or currency', async () => {
     const get = vi.fn(async (path: string) => path.startsWith('instruments/metadata')
       ? {data: {'AMD.US': {id: 'AMD.US', currency: 'USD', instrument_type: 'Common Stock'}}}
-      : {data: [{id: 'VWCE.XETRA', currency: 'EUR', instrument_type: 'ETF'}]});
-    const first = await resolveXtbListings(['AMD.US', 'VWCE.DE'], {}, get);
-    expect(first).toMatchObject({listings: {'AMD.US': {currency: 'USD'}}, missing: ['VWCE.DE']});
-    const corrected = await resolveXtbListings(['AMD.US', 'VWCE.DE'], {'VWCE.DE': 'VWCE.XETRA'}, get);
-    expect(corrected).toMatchObject({listings: {'VWCE.DE': {currency: 'EUR'}}, missing: []});
+      : {data: [
+        {id: 'VWCE.F', currency: 'EUR', instrument_type: 'ETF'},
+        {id: 'VWCE.XETRA', currency: 'EUR', instrument_type: 'ETF'},
+        {id: 'TL0.XETRA', currency: 'EUR', isin: 'US88160R1014'},
+        {id: 'IMAE.AS', currency: 'EUR'}, {id: 'LQQ.PA', currency: 'EUR'},
+        {id: 'BTCF.XETRA', currency: 'EUR'}, {id: 'MISSING.US', currency: 'USD'},
+      ]});
+    const resolved = await resolveXtbListings(['AMD.US', 'VWCE.DE', 'TSLA.DE', 'IMAE.NL', 'LQQ.FR', 'BTCF.DE', 'MISSING.DE'], get);
+    expect(resolved).toMatchObject({listings: {
+      'AMD.US': {id: 'AMD.US'}, 'VWCE.DE': {id: 'VWCE.XETRA'}, 'TSLA.DE': {id: 'TL0.XETRA'},
+      'IMAE.NL': {id: 'IMAE.AS'}, 'LQQ.FR': {id: 'LQQ.PA'},
+    }, missing: ['BTCF.DE', 'MISSING.DE']});
+    expect(get).toHaveBeenCalledWith('instruments/search?q=TL0&exchange=XETRA');
   });
 });

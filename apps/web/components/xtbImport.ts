@@ -1,6 +1,6 @@
 import type {Sheet} from 'read-excel-file/universal';
 
-type Listing = {id: string; currency: string; instrument_type?: string | null};
+type Listing = {id: string; currency: string; isin?: string | null; instrument_type?: string | null};
 type Entry = {symbol: string; line: number; time: string; date: string; reference: string; position?: string};
 type Cash = {amount: string; currency?: string};
 type Trade = Entry & {side: 'BUY' | 'SELL'; quantity: string; price: string; fees: Cash[]};
@@ -20,6 +20,16 @@ const symbolPattern = /^[A-Z0-9^_.-]{1,80}$/;
 const unsupported = /\b(?:cfds?|forex|crypto(?:currency)?|futures?|options?|indices|commodities)\b/i;
 const cashSheets = new Set(['cash operations', 'cash operation', 'cash operation history', 'cash operations history',
   'operacoes em numerario', 'operacoes em dinheiro', 'historico de operacoes em numerario']);
+const positionSheets = new Set(['open positions', 'posicoes abertas']);
+const positionValueMetrics = new Set(['open position value', 'open positions value', 'valor da posicao aberta', 'valor das posicoes abertas']);
+const brokerExchanges = new Map([
+  ['DE', 'XETRA'], ['FR', 'PA'], ['NL', 'AS'], ['UK', 'LSE'], ['PT', 'LS'],
+]);
+// Tesla's XTB code uses its US ticker. Deutsche Börse lists the same share as TL0 on Xetra.
+const verifiedListings = new Map([
+  ['TSLA.DE', {id: 'TL0.XETRA', currency: 'EUR', isin: 'US88160R1014'}],
+  ['BTCF.DE', {id: 'BTCF.XETRA', currency: 'USD', isin: 'DE000A27Z304'}],
+]);
 const buyTypes = new Set(['stock purchase', 'stock buy', 'etf purchase', 'etf buy', 'compra de acoes',
   'compra de acao', 'compra de etf', 'compra de etfs']);
 const sellTypes = new Set(['stock sale', 'stock sell', 'etf sale', 'etf sell', 'venda de acoes',
@@ -71,7 +81,24 @@ function reportCurrency(rows: Sheet<string>['data']) {
       if (code) currencies.add(code);
     });
   }
-  return currencies.size === 1 ? [...currencies][0] : undefined;
+  return currencies;
+}
+
+function positionsCurrency(sheets: Sheet<string>[]) {
+  const currencies = new Set<string>();
+  for (const sheet of sheets.filter(item => positionSheets.has(normalized(item.sheet)))) {
+    const rows = sheet.data.slice(0, 15);
+    const header = rows.findIndex(row => row.some(cell => ['metric', 'metrica', 'indicador'].includes(normalized(cell))) &&
+      row.some(cell => headers.currency.includes(normalized(cell))));
+    if (header < 0) continue;
+    const currencyColumn = rows[header].findIndex(cell => headers.currency.includes(normalized(cell)));
+    for (const row of rows.slice(header + 1)) {
+      if (!row.some(cell => positionValueMetrics.has(normalized(cell)))) continue;
+      const code = currencyCode(row[currencyColumn]);
+      if (code) currencies.add(code);
+    }
+  }
+  return currencies;
 }
 
 function decimal(cell: unknown) {
@@ -130,14 +157,14 @@ async function readXtbWorkbook(file: File) {
 }
 
 export async function readXtbFile(file: File) {
-  return parseXtbWorkbook(await readXtbWorkbook(file));
+  return parseXtbWorkbook(await readXtbWorkbook(file), file.name);
 }
 
 export async function readXtbCashFile(file: File) {
-  return parseXtbCashWorkbook(await readXtbWorkbook(file));
+  return parseXtbCashWorkbook(await readXtbWorkbook(file), file.name);
 }
 
-function cashSheet(sheets: Sheet<string>[], required: (keyof typeof headers)[]) {
+function cashSheet(sheets: Sheet<string>[], required: (keyof typeof headers)[], filename?: string) {
   const cash = sheets.filter(item => cashSheets.has(normalized(item.sheet)));
   if (cash.length !== 1) throw new Error('Exporta da xStation um relatório Excel com a folha Operações em numerário.');
   const rows = cash[0].data;
@@ -147,7 +174,10 @@ function cashSheet(sheets: Sheet<string>[], required: (keyof typeof headers)[]) 
   const column = (key: keyof typeof headers) => rows[header].findIndex(cell => headers[key].includes(normalized(cell)));
   const columns = Object.fromEntries((Object.keys(headers) as (keyof typeof headers)[]).map(key => [key, column(key)])) as
     Record<keyof typeof headers, number>;
-  return {rows, header, columns, accountCurrency: reportCurrency(rows.slice(0, header))};
+  const exportCurrency = /^([a-z]{3})_\d+_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.xlsx$/i.exec(filename ?? '')?.[1];
+  const currencies = new Set([...reportCurrency(rows.slice(0, header)), ...positionsCurrency(sheets)]);
+  const accountCurrency = currencies.size === 1 ? [...currencies][0] : currencies.size === 0 ? currencyCode(exportCurrency) : undefined;
+  return {rows, header, columns, accountCurrency};
 }
 
 function auditBalances({rows, header, columns, accountCurrency}: ReturnType<typeof cashSheet>): XtbBalanceAudit | undefined {
@@ -188,8 +218,8 @@ function auditBalances({rows, header, columns, accountCurrency}: ReturnType<type
   return result;
 }
 
-export function parseXtbCashWorkbook(sheets: Sheet<string>[]): CashReport {
-  const sheet = cashSheet(sheets, ['type', 'time', 'reference', 'amount']);
+export function parseXtbCashWorkbook(sheets: Sheet<string>[], filename?: string): CashReport {
+  const sheet = cashSheet(sheets, ['type', 'time', 'reference', 'amount'], filename);
   const {rows, header, columns, accountCurrency} = sheet;
   const moves: CashReport['moves'] = [];
   let ignored = 0;
@@ -247,8 +277,8 @@ function exclusionReason(type: string, unsupportedProduct: boolean): XtbExclusio
   return interestTypes.has(type) ? 'interest' : 'other';
 }
 
-export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
-  const sheet = cashSheet(sheets, ['type', 'symbol', 'time', 'reference', 'comment']);
+export function parseXtbWorkbook(sheets: Sheet<string>[], filename?: string): Report {
+  const sheet = cashSheet(sheets, ['type', 'symbol', 'time', 'reference', 'comment'], filename);
   const {rows, header, columns, accountCurrency} = sheet;
   const trades: Trade[] = [];
   const payments: Payment[] = [];
@@ -363,31 +393,46 @@ export function parseXtbWorkbook(sheets: Sheet<string>[]): Report {
   return {trades, payments, ignored, ignoredByReason, warnings, accountCurrency, balanceAudit: auditBalances(sheet)};
 }
 
-export async function resolveXtbListings(symbols: string[], overrides: Record<string, string>, get: Lookup) {
-  const listingCodes = [...new Set(symbols.map(symbol => overrides[symbol]?.trim().toUpperCase() || symbol))];
-  if (listingCodes.some(code => !symbolPattern.test(code))) throw new Error('Indica códigos de listagem válidos para os ativos da XTB.');
+function brokerListingCode(symbol: string) {
+  const verified = verifiedListings.get(symbol);
+  if (verified) return verified.id;
+  const dot = symbol.lastIndexOf('.');
+  const exchange = dot >= 0 ? brokerExchanges.get(symbol.slice(dot + 1)) : undefined;
+  return exchange ? symbol.slice(0, dot + 1) + exchange : symbol;
+}
+
+export async function resolveXtbListings(symbols: string[], get: Lookup) {
+  const codes = new Map(symbols.map(symbol => [symbol, brokerListingCode(symbol)]));
+  const listingCodes = [...new Set(codes.values())];
+  if (listingCodes.some(code => !symbolPattern.test(code))) throw new Error('O relatório contém um código de ativo inválido.');
   const listingsById = new Map<string, Listing>();
   for (let index = 0; index < listingCodes.length; index += 60) {
     const batch = listingCodes.slice(index, index + 60);
-    const response = await get('instruments/metadata?' + new URLSearchParams(batch.map(code => ['symbols', code])));
+    const query = new URLSearchParams(batch.map(code => ['symbols', code]));
+    query.set('discover', 'true');
+    const response = await get('instruments/metadata?' + query);
     for (const item of Object.values(response.data)) listingsById.set(item.id, item);
   }
   const absent = listingCodes.filter(code => !listingsById.has(code));
-  const searches = new Map<string, Listing[]>();
-  for (const code of absent) {
-    const ticker = code.split('.').slice(0, -1).join('.') || code;
-    if (!searches.has(ticker)) {
-      const {data} = await get('instruments/search?q=' + encodeURIComponent(ticker));
-      searches.set(ticker, Object.values(data));
-    }
-    const match = searches.get(ticker)?.find(item => item.id === code);
-    if (match) listingsById.set(code, match);
+  for (let index = 0; index < absent.length; index += 4) {
+    await Promise.all(absent.slice(index, index + 4).map(async code => {
+      const dot = code.lastIndexOf('.');
+      const query = new URLSearchParams({q: dot > 0 ? code.slice(0, dot) : code});
+      const exchange = dot > 0 ? code.slice(dot + 1) : '';
+      if (/^[A-Z0-9]{2,12}$/.test(exchange)) query.set('exchange', exchange);
+      const {data} = await get('instruments/search?' + query);
+      const match = Object.values(data).find(item => item.id === code);
+      if (match) listingsById.set(code, match);
+    }));
   }
   const listings: Record<string, Listing> = Object.create(null);
   const missing: string[] = [];
-  for (const symbol of symbols) {
-    const listing = listingsById.get(overrides[symbol]?.trim().toUpperCase() || symbol);
-    if (listing && /^[A-Z]{3}$/.test(listing.currency) && !unsupported.test(listing.instrument_type ?? '')) listings[symbol] = listing;
+  for (const [symbol, code] of codes) {
+    const listing = listingsById.get(code);
+    const verified = verifiedListings.get(symbol);
+    if (listing && /^[A-Z]{3}$/.test(listing.currency) && listing.currency !== 'GBX' &&
+        !unsupported.test(listing.instrument_type ?? '') &&
+        (!verified || (listing.currency === verified.currency && (!listing.isin || listing.isin === verified.isin)))) listings[symbol] = listing;
     else missing.push(symbol);
   }
   return {listings, missing};

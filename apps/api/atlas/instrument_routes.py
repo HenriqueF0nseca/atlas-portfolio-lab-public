@@ -5,6 +5,7 @@ from fastapi import Depends, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import Response
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session as DBSession
 from typing import Literal
 from unicodedata import normalize
@@ -33,7 +34,7 @@ from .market_services import (
 )
 from .market_sessions import market_session
 from .performance import benchmark_values
-from .provider import ProviderAccessError, ProviderError, cached
+from .provider import ProviderAccessError, ProviderError, cached, fetch_once
 from .valuation_routes import evaluation_period, valuation_source
 
 
@@ -41,12 +42,17 @@ router = APIRouter(tags=['Market data'])
 
 
 @router.get('/api/v1/instruments/search')
-async def search(q:str=Query(min_length=1,max_length=100),db:DBSession=Depends(db_session)):
+async def search(q:str=Query(min_length=1,max_length=100),db:DBSession=Depends(db_session),
+                 exchange: str | None = Query(default=None, pattern=r'^[A-Z0-9]{2,12}$')):
     query = normalize('NFC', q.strip())
     term = query.casefold()
     if not term:
         raise HTTPException(422, 'Indique um ticker, nome ou ISIN.')
-    result = await cached(db, 'search:v2:' + term, lambda: provider.search(query), 300)
+    if exchange:
+        result = await cached(db, f'search:exchange:v1:{exchange}:{term}',
+                              lambda: provider.search(query, exchange=exchange), 300)
+    else:
+        result = await cached(db, 'search:v2:' + term, lambda: provider.search(query), 300)
 
     def rank(item):
         symbol = item['id'].casefold()
@@ -84,11 +90,34 @@ def instrument_issuer_groups(symbols: list[str] = Query(min_length=1, max_length
 
 
 @router.get('/api/v1/instruments/metadata')
-def instrument_metadata(symbols: list[str] = Query(min_length=1, max_length=60), db: DBSession = Depends(db_session)):
+async def instrument_metadata(symbols: list[str] = Query(min_length=1, max_length=60), db: DBSession = Depends(db_session),
+                              discover: bool = False):
     if any(not re.fullmatch(r'[A-Za-z0-9^_.-]{1,80}', symbol) for symbol in symbols):
         raise HTTPException(422, 'Código de ativo inválido.')
     found = db.scalars(select(Instrument).where(Instrument.id.in_(symbols)))
     data = {row.id: row for row in found}
+    if discover:
+        by_exchange = {}
+        discovered = {}
+        for symbol in set(symbols) - data.keys():
+            _, dot, exchange = symbol.rpartition('.')
+            if dot and exchange in {'US', 'XETRA', 'PA', 'AS', 'LSE', 'LS'}:
+                by_exchange.setdefault(exchange, set()).add(symbol)
+        for exchange, wanted in sorted(by_exchange.items()):
+            if len(wanted) < 3:
+                continue
+            try:
+                items = await fetch_once(f'exchange-listings:{exchange}', lambda: provider.exchange_listings(exchange))
+            except ProviderError:
+                continue
+            for item in items:
+                if item['id'] in wanted:
+                    discovered.setdefault(item['id'], item)
+        if discovered:
+            db.execute(insert(Instrument).on_conflict_do_nothing(index_elements=['id']),
+                       [discovered[symbol] for symbol in sorted(discovered)])
+            db.commit()
+            data.update((row.id, row) for row in db.scalars(select(Instrument).where(Instrument.id.in_(discovered))))
     return {'data': data, 'missing': [symbol for symbol in dict.fromkeys(symbols) if symbol not in data]}
 
 
