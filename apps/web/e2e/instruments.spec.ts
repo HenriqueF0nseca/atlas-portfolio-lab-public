@@ -13,7 +13,18 @@ test('price ranges show the observed sessions and original currency even on an a
       trailing: {low: '94', high: '124', from: '2026-01-02', through: '2026-02-02', observations: 2, partial: true},
     },
   }}));
+  await page.route(path + '/quote', route => route.fulfill({json: {
+    currency: 'USD', source: 'TEST ONLY', delay: 'Fecho', data: [{price: '120', as_of: '2026-02-02T21:00:00Z'}],
+  }}));
+  await page.route('**/api/v1/watchlist', route => route.fulfill({json: []}));
   await page.goto('/instruments/RANGE.US');
+  await expect(page.getByText(/\+20\s*%/)).toBeVisible();
+  await expect(page.getByRole('combobox', {name: 'Tipo de fecho'})).toBeHidden();
+  await expect(page.getByRole('img', {name: 'Histórico em USD, 2 observações'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Dados do ativo'})).toBeInViewport();
+  await expect(page.getByRole('region', {name: 'Última cotação'}).getByText(/120,00/)).toBeVisible();
+  await page.screenshot({path: test.info().outputPath('grafico-ativo.png'), style: 'nextjs-portal {display:none}'});
+  await page.getByText('Opções do gráfico e dados de fecho', {exact: true}).click();
   const ranges = page.getByRole('region', {name: 'Amplitude de preço'});
   await expect(ranges).toContainText(/115,00.*124,00/);
   await expect(ranges).toContainText('America/New_York');
@@ -54,6 +65,7 @@ test('instrument views restore from the address and preserve portfolio context',
   await page.getByRole('button', {name: 'Histórico', exact: true}).click();
   await expect(page).toHaveURL(/account=demo&currency=EUR$/);
   await expect(page.getByText('Sem preços no intervalo.')).toBeVisible();
+  await page.getByText('Opções do gráfico e dados de fecho', {exact: true}).click();
   const closeType = page.getByRole('combobox', {name: 'Tipo de fecho', exact: true});
   await closeType.selectOption('adjusted');
   await expect(closeType).toHaveValue('adjusted');

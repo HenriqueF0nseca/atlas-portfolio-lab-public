@@ -199,16 +199,18 @@ test('asset details disclose exchange clocks, last trading evidence and price pr
     ranges: {session: {date: '2026-01-05', low: '78', high: '84'}, trailing: null},
   }}));
   await page.goto('/instruments/OLD.US?view=details');
+  await page.getByText('Mercado e fontes', {exact: true}).click();
   await expect(page.getByText('America/New_York', {exact: true})).toBeVisible();
   await expect(page.getByText('14:30', {exact: true})).toBeVisible();
   await expect(page.getByText('21:00', {exact: true})).toBeVisible();
-  const status = page.getByRole('region', {name: 'Estado de negociação'});
-  await expect(status).toContainText('Inativo segundo o fornecedor');
+  const status = page.getByRole('region', {name: 'Estado de negociação'}).filter({hasText: 'Inativo segundo o fornecedor'});
+  await expect(status).toBeVisible();
   await expect(status.locator('time')).toHaveAttribute('datetime', '2026-01-05');
   await page.getByText('Fechos e amplitude', {exact: true}).click();
   await expect(page.getByText(/A avaliação das posições usa o fecho bruto/)).toBeVisible();
   await expect(page.getByRole('region', {name: 'Amplitude de preço'})).toContainText(/78,00.*84,00/);
   await page.getByRole('button', {name: 'Histórico', exact: true}).click();
+  await page.getByText('Opções do gráfico e dados de fecho', {exact: true}).click();
   await page.getByText('Observações EOD e adjusted close').click();
   const prices = page.getByRole('region', {name: 'Tabela dos fechos diários'});
   await expect(prices.getByRole('row', {name: /2026-01-05/})).toContainText(/81.*80.*USD.*EODHD/);
@@ -240,12 +242,13 @@ test('ETF details retain expense units and compare observed holdings', async ({p
     }});
   });
   await page.goto('/instruments/FUND.XETRA?view=details');
-  await page.getByText('Dados e composição do ETF', {exact: true}).click();
   const facts = page.getByRole('region', {name: 'Características dos ETFs'});
-  await expect(facts).toContainText('IE00BK5BQT80');
-  await expect(facts).toContainText('0,14%');
-  await expect(facts).toContainText('Em vigor em 2026-01-01');
-  await expect(facts).toContainText('Acumulação');
+  await expect(facts.getByText('Índice de teste')).toBeVisible();
+  await expect(facts.getByText('0,14%', {exact: true})).toBeVisible();
+  await expect(facts.getByText('Acumulação', {exact: true})).toBeVisible();
+  await facts.getByText('Fontes da despesa e dos dividendos', {exact: true}).click();
+  await expect(facts.getByText('IE00BK5BQT80')).toBeVisible();
+  await expect(facts.getByText(/Em vigor em 2026-01-01/)).toBeVisible();
   await page.getByText('Constituintes e cobertura', {exact: true}).click();
   const holdings = page.getByRole('region', {name: 'Constituintes do ETF'});
   await expect(holdings).toContainText('NEW.US');
@@ -275,13 +278,15 @@ test('historical prices support annotated actions, keyboard zoom and basis-speci
     {type: 'ticker_change', date: '2026-01-07', old_symbol: 'PREVIOUS.US', new_symbol: 'EVENTS.US', source: 'EODHD'},
   ]}}));
   await page.goto('/instruments/EVENTS.US');
+  await page.getByText('Opções do gráfico e dados de fecho', {exact: true}).click();
   await page.getByText('Eventos no gráfico', {exact: true}).click();
-  const events = page.locator('details').filter({has: page.getByText('Eventos no gráfico', {exact: true})});
+  const events = page.locator('details').filter({has: page.getByText('Eventos no gráfico', {exact: true})}).last();
   await expect(events.getByText(/Split 2:1/)).toBeVisible();
   await expect(events.getByText(/Fechos brutos observados.*120 USD.*61 USD/)).toBeVisible();
   await expect(events.getByText(/2026-01-07.*PREVIOUS.US → EVENTS.US.*EODHD/)).toBeVisible();
   const full = page.getByRole('img', {name: 'Histórico em USD, 5 observações'});
   await expect(full).toBeVisible();
+  await page.getByText('Explorar pontos do gráfico', {exact: true}).click();
   await page.getByRole('button', {name: 'Ampliar', exact: true}).click();
   const zoomed = page.getByRole('img', {name: 'Histórico em USD, 3 observações'});
   await expect(zoomed).toBeVisible();

@@ -10,7 +10,7 @@ export type ChartMarker = {date: string; label: string};
 const pointTime = ([stamp]: [number, number]) => stamp;
 
 export default function Chart({rows, field, currency, variant, intraday, markDailyGaps, missingDates, markers, zoomable, selection}: {
-  rows: Record<string, string>[]; field: string; currency: string; variant?: 'portfolio'; intraday?: boolean; markDailyGaps?: boolean;
+  rows: Record<string, string>[]; field: string; currency: string; variant?: 'portfolio' | 'instrument'; intraday?: boolean; markDailyGaps?: boolean;
   missingDates?: string[];
   markers?: ChartMarker[];
   zoomable?: boolean;
@@ -41,6 +41,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     if (!node) return;
     const {color: themeColor, axisLabel, splitLine, tooltip} = chartTheme(node);
     const compact = variant === 'portfolio';
+    const instrument = variant === 'instrument';
     const showZero = !compact && currency === '%';
     const color = themeColor('--accent');
     const points: [number, number | null][] = [];
@@ -56,6 +57,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
       if (!range || (first !== undefined && last !== undefined && stamp >= first && stamp <= last)) points.push([stamp, null]);
     }
     if (missingDates?.length) points.sort((left, right) => left[0] - right[0]);
+    const hasGaps = points.some(([, value]) => value === null);
     const chart = init(node, undefined, {renderer: 'svg'});
     const annotations = (markers ?? []).map(marker => ({stamp: Date.parse(marker.date), label: marker.label}))
       .filter(marker => first !== undefined && last !== undefined && marker.stamp >= first && marker.stamp <= last);
@@ -73,18 +75,23 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
           return `${chartDate(point[0], intraday, true)}\n${chartAmount(point[1], currency)}`;
         },
       },
-      grid: compact ? {left: 0, right: 0, top: 18, bottom: 15} : {left: 58, right: 36, top: 25, bottom: 40},
+      grid: compact ? {left: 0, right: 0, top: 18, bottom: 15} : instrument ?
+        {left: 6, right: 28, top: 14, bottom: 9, containLabel: true} : {left: 58, right: 36, top: 25, bottom: 40},
       xAxis: {show: !compact, type: 'value', scale: true, min: 'dataMin', max: 'dataMax', splitLine: {show: false},
-        axisLine: {onZero: false}, axisLabel: {
+        axisLine: {onZero: false, show: !instrument}, axisTick: {show: !instrument}, axisLabel: {
         ...axisLabel, showMinLabel: true, showMaxLabel: true, formatter: (value: number) => chartDate(value, intraday),
       }},
       yAxis: {show: !compact, type: 'value', scale: true,
+        axisLine: {show: !instrument}, axisTick: {show: !instrument},
         min: showZero ? ({min, max}: {min: number; max: number}) => min === 0 && max === 0 ? -1 : Math.min(min, 0) : undefined,
         max: showZero ? ({min, max}: {min: number; max: number}) => min === 0 && max === 0 ? 1 : Math.max(max, 0) : undefined,
         axisLabel: {...axisLabel, formatter: (value: number) => chartAmount(value, currency === '%' ? '%' : undefined)}, splitLine},
-      series: [{name: currency, type: 'line', showSymbol: visible.length === 1, smooth: false, connectNulls: false,
-        data: points, lineStyle: {color, width: compact ? 2.5 : 2}, itemStyle: {color},
-        areaStyle: compact && visible.length > 1 ? {opacity: 0.18, color: {
+      series: [{name: currency, type: 'line', showSymbol: visible.length === 1 || hasGaps,
+        symbolSize: (_value: unknown, {dataIndex}: {dataIndex: number}) =>
+          visible.length === 1 || points[dataIndex - 1]?.[1] === null || points[dataIndex + 1]?.[1] === null ? 5 : 0,
+        smooth: false, connectNulls: false,
+        data: points, lineStyle: {color, width: compact || instrument ? 2.5 : 2}, itemStyle: {color},
+        areaStyle: (compact || instrument) && visible.length > 1 ? {opacity: 0.18, color: {
           type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
           colorStops: [{offset: 0, color}, {offset: 1, color: 'transparent'}],
         }} : undefined,
@@ -92,7 +99,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
           lineStyle: {color: themeColor('--text-muted'), opacity: 0.75},
           data: [...(showZero ? [{yAxis: 0, lineStyle: {type: 'solid'}}] : []),
             ...annotations.map(marker => ({xAxis: marker.stamp, name: marker.label,
-              label: {show: true, formatter: marker.label, position: 'insideEndTop'}}))]} : undefined}],
+              label: {show: !instrument, formatter: marker.label, position: 'insideEndTop'}}))]} : undefined}],
     });
     if (compact && visible.length > 1) {
       chart.getZr().on('click', event => {
@@ -139,7 +146,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
       <button type="button" disabled={!range || start + size === observations.length} onClick={() => changeZoom('right')}>Período seguinte</button>
       <button type="button" disabled={!range} onClick={() => changeZoom('reset')}>Repor zoom</button>
     </div>;
-  return <div className="chart-with-reader">
+  return <div className={variant === 'instrument' ? 'chart-with-reader asset-price-chart' : 'chart-with-reader'}>
     {variant === 'portfolio' && stamp !== undefined && observation && visible.length > 1 &&
       <p className="chart-selected-observation" role="status" aria-label="Observação selecionada">
         {chartDate(observation[0], intraday, true)} · <strong>{chartAmount(observation[1], currency)}</strong>
@@ -147,10 +154,10 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     <div ref={ref} className="chart" role="img" aria-label={`Histórico em ${currency}, ${visible.length} observações`}
       tabIndex={zoomEnabled ? 0 : undefined} onKeyDown={zoomEnabled ? zoomKeys : undefined}
       aria-description={visible.length > 1 ? direction > 0 ? 'Sobe no período' : direction < 0 ? 'Desce no período' : 'Sem variação no período' : undefined}/>
-    {variant !== 'portfolio' && zoomControls}
+    {!variant && zoomControls}
     {visible.length > 0 && <details className="chart-reader">
       <summary>Explorar pontos do gráfico</summary>
-      {variant === 'portfolio' && zoomControls}
+      {variant && zoomControls}
       <p role="status">{observation ? <>{index + 1} de {visible.length} · {chartDate(observation[0], intraday, true)} · <strong>{chartAmount(observation[1], currency)}</strong></> :
         'Sem observação na data selecionada ou antes dela.'}</p>
       {variant === 'portfolio' && visible.length > 1 &&

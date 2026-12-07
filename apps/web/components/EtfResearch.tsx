@@ -26,7 +26,7 @@ function Distribution({fund}: {fund: Fund}) {
     <>Por confirmar</>;
 }
 
-function FundComparison({symbols}: {symbols: string[]}) {
+function FundComparison({symbols, profile = false}: {symbols: string[]; profile?: boolean}) {
   const key = JSON.stringify(symbols);
   const [result, setResult] = useState<{key: string; funds?: Fund[]; error?: string}>();
   useEffect(() => {
@@ -41,15 +41,30 @@ function FundComparison({symbols}: {symbols: string[]}) {
   if (!current) return <ViewState kind="loading" title="A obter informação dos ETFs…"/>;
   if (current.error) return <ViewState kind="error" title="Informação indisponível"><p>{current.error}</p></ViewState>;
   const funds = current.funds!;
+  const primary = funds[0];
   return <>
-    <div className="market-table" role="region" aria-label="Características dos ETFs" tabIndex={0}>
+    {profile && primary ? <section aria-label="Características dos ETFs">
+      <dl className="instrument-facts etf-profile-facts">
+        <div><dt>Índice</dt><dd>{primary.index ?? 'Indisponível'}</dd></div>
+        <div><dt>Despesa anual</dt><dd>{primary.expense ? number.format(Number(primary.expense.percent)) + '%' : 'Indisponível'}</dd></div>
+        <div><dt>Dividendos</dt><dd>{primary.distribution ? classification[primary.distribution.type] : 'Por confirmar'}</dd></div>
+      </dl>
+      <details className="asset-technical">
+        <summary>Fontes da despesa e dos dividendos</summary>
+        <dl className="instrument-facts">
+          {primary.isin && <div><dt>ISIN</dt><dd>{primary.isin}</dd></div>}
+          <div><dt>Despesa anual</dt><dd><Expense fund={primary}/></dd></div>
+          <div><dt>Política de dividendos</dt><dd><Distribution fund={primary}/></dd></div>
+        </dl>
+      </details>
+    </section> : <div className="market-table" role="region" aria-label="Características dos ETFs" tabIndex={0}>
       <table><thead><tr><th scope="col">ETF</th><th scope="col">ISIN</th><th scope="col">Índice declarado</th>
         <th scope="col">Despesa anual</th><th scope="col">Política de dividendos</th></tr></thead>
         <tbody>{funds.map(fund => <tr key={fund.instrument}><th scope="row">{fund.name} · {fund.instrument}</th>
           <td>{fund.isin ?? 'Indisponível'}</td><td>{fund.index ?? 'Indisponível'}</td>
           <td><Expense fund={fund}/></td><td><Distribution fund={fund}/></td>
         </tr>)}</tbody></table>
-    </div>
+    </div>}
     {funds.some(item => item.stale) && <p>Inclui dados em cache desatualizados.</p>}
     {funds.length === 1 && <>
       <SnapshotHoldings key={funds[0].instrument} fund={funds[0]}/>
@@ -206,11 +221,10 @@ function SnapshotComparison({fund}: {fund: Fund}) {
 }
 
 export function EtfDetails({symbol}: {symbol: string}) {
-  const [open, setOpen] = useState(false);
-  return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>Dados e composição do ETF</summary>
-    {open && <FundComparison symbols={[symbol]}/>}
-  </details>;
+  return <section className="asset-etf" aria-label="Dados e composição do ETF">
+    <h3>Dados e composição do ETF</h3>
+    <FundComparison symbols={[symbol]} profile/>
+  </section>;
 }
 
 export function CompareEtfs() {

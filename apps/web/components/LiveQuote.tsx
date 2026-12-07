@@ -78,20 +78,29 @@ export default function LiveQuote({id, compact = false}: {id: string; compact?: 
   const session = quote?.session;
   const sessionLabel = session && quoteSessionLabels[session.status];
   const lag = observation && quoteObservationLag(observation.as_of, quote?.fetched_at, session?.status);
+  const timing = observation && <dl className="quote-timestamps">
+    <div><dt>{session?.quote_state === 'at_close' ? 'Cotação no último fecho' : 'Observação do fornecedor'}</dt><dd><time dateTime={observation.as_of}>{chartDate(Date.parse(observation.as_of), true, true)}</time></dd></div>
+    {quote?.fetched_at && <div><dt>Última consulta com dados</dt><dd><time dateTime={quote.fetched_at}>{chartDate(Date.parse(quote.fetched_at), true, true)}</time></dd></div>}
+    {lag && <div><dt>Idade da cotação na consulta</dt><dd>{lag}</dd></div>}
+  </dl>;
+  const sessionDetails = <>{sessionLabel && <p className="muted">{sessionLabel}{session?.shortened && ' · Sessão abreviada'}
+    {session?.quote_state === 'delayed' && ' · Última observação há mais de 20 minutos'}
+    {session?.calendar && ' · ' + session.calendar}</p>}
+    <p className="muted">{quote?.delay}</p></>;
   return <section className={compact ? 'live-quote live-quote-compact' : 'panel live-quote'} aria-label="Última cotação">
     <h2>Última cotação</h2>
     {observation && quote ?
       <><strong>{chartAmount(Number(observation.price), quote.currency)}</strong>
-        <dl className="quote-timestamps">
-          <div><dt>{session?.quote_state === 'at_close' ? 'Cotação no último fecho' : 'Observação do fornecedor'}</dt><dd><time dateTime={observation.as_of}>{chartDate(Date.parse(observation.as_of), true, true)}</time></dd></div>
-          {quote.fetched_at && <div><dt>Última consulta com dados</dt><dd><time dateTime={quote.fetched_at}>{chartDate(Date.parse(quote.fetched_at), true, true)}</time></dd></div>}
-          {lag && <div><dt>Idade da cotação na consulta</dt><dd>{lag}</dd></div>}
-        </dl>
-        <p className="muted">{quote.source}{quote.stale && ' · Cache desatualizada'} · Hora de Lisboa</p>
-        {sessionLabel && <p className="muted">{sessionLabel}{session?.shortened && ' · Sessão abreviada'}
-          {session?.quote_state === 'delayed' && ' · Última observação há mais de 20 minutos'}
-          {session?.calendar && ' · ' + session.calendar}</p>}
-        <p className="muted">{quote.delay}</p></> :
+        {!compact && timing}
+        <p className="muted">{quote.source}{compact && <> · <time dateTime={observation.as_of}>
+          {chartDate(Date.parse(observation.as_of), true, true)}</time></>}
+          {quote.stale && ' · Cache desatualizada'}
+          {compact && session?.quote_state === 'at_close' && ' · Fecho'}
+          {compact && session?.quote_state === 'delayed' && ' · Com atraso'}
+          {!compact && ' · Hora de Lisboa'}</p>
+        {compact ? <details className="asset-technical"><summary>Detalhes da cotação</summary>
+          {timing}{sessionDetails}
+        </details> : sessionDetails}</> :
       !current?.error && <p role="status">{quote ? 'Sem cotação disponível.' : 'A obter cotação…'}</p>}
     {current?.error && <p className="muted" role="status">
       {observation ? `Atualização indisponível. ${current.error}` : current.error}

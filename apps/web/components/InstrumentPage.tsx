@@ -5,6 +5,7 @@ import PageHeading from './PageHeading';
 import {useEffect, useState} from 'react';
 import {api, ApiError} from './api';
 import Chart from './Chart';
+import {chartAmount, chartDate} from './chartPresentation';
 import LiveQuote from './LiveQuote';
 import PriceAlerts from './PriceAlerts';
 import IntradayChart from './IntradayChart';
@@ -70,6 +71,7 @@ export default function InstrumentPage({id, account, currency, initialView}: {
   const [dates, setDates] = useState<{start: string; end: string}>();
   const [dateError, setDateError] = useState('');
   const [adjusted, setAdjusted] = useState(false);
+  const [showPriceTable, setShowPriceTable] = useState(false);
   useEffect(() => {
     let active = true;
     setDetailError('');
@@ -136,6 +138,11 @@ export default function InstrumentPage({id, account, currency, initialView}: {
   }) : null;
   const hasOHLC = rows.some(hasOpenHighLow);
   const hasVolume = rows.some(row => row.volume != null);
+  const field = adjusted ? 'adjusted_close' : 'close';
+  const firstClose = Number(rows[0]?.[field]);
+  const lastClose = Number(rows.at(-1)?.[field]);
+  const change = rows.length > 1 && firstClose > 0 && Number.isFinite(lastClose) ? lastClose / firstClose - 1 : undefined;
+  const isEtf = instrument?.instrument_type?.toUpperCase() === 'ETF';
   return <div className="instrument-page">
     <Link className="market-back" href={back}>
       {account || currency ? '← Carteira' : '← Mercados'}
@@ -143,7 +150,7 @@ export default function InstrumentPage({id, account, currency, initialView}: {
     <div className="instrument-overview">
       <PageHeading title={instrument?.name ?? id} description={instrument &&
         <div className="instrument-listing"><strong>{instrument.id}</strong>
-          <span>{instrument.exchange} · {instrument.currency}</span></div>}>
+          <span>{[isEtf ? 'ETF' : undefined, instrument.exchange, instrument.currency].filter(Boolean).join(' · ')}</span></div>}>
         <div className="market-actions">
           <button disabled={!instrument || busy || watching === undefined} aria-pressed={watching}
             onClick={toggleWatch}>{watching ? 'Na watchlist' : 'Adicionar à watchlist'}</button>
@@ -153,7 +160,6 @@ export default function InstrumentPage({id, account, currency, initialView}: {
         </div>
       </PageHeading>
       <LiveQuote id={id} compact/>
-      {instrument && <PriceAlerts id={id} currency={instrument.currency}/>}
     </div>
     {detailError && <ViewState kind="error" title="Identificação indisponível"><p>{detailError}</p>
       <button type="button" onClick={() => setDetailsAttempt(value => value + 1)}>Repetir identificação</button>
@@ -167,37 +173,54 @@ export default function InstrumentPage({id, account, currency, initialView}: {
     {tab === 'position' && <PortfolioValues><InstrumentPosition key={`${id}:${account}:${currency}`} id={id}
       account={account ?? 'aggregated'} currency={currency}/></PortfolioValues>}
     {tab === 'dividends' && <PortfolioValues><InstrumentDividends id={id} account={account ?? 'aggregated'}/></PortfolioValues>}
-    {tab === 'details' && <section className="panel">
+    {tab === 'details' && <section className="panel asset-details">
       <h2>Identificação</h2>
       {instrument ? <dl className="instrument-facts">
-        <div><dt>Instrumento</dt><dd>{instrument.name}</dd></div>
-        <div><dt>Código</dt><dd>{instrument.id}</dd></div>
         <div><dt>Bolsa</dt><dd>{instrument.exchange}</dd></div>
         <div><dt>Moeda de cotação</dt><dd>{instrument.currency}</dd></div>
         {instrument.isin && <div><dt>ISIN</dt><dd>{instrument.isin}</dd></div>}
         {instrument.instrument_type && <div><dt>Tipo de instrumento</dt><dd>{instrument.instrument_type}</dd></div>}
-        {instrument.primary_listing && <div><dt>Mercado</dt><dd>Listing principal no fornecedor</dd></div>}
       </dl> : <p>{detailError ? 'Identificação indisponível.' : 'A obter identificação…'}</p>}
-      {instrument && <MarketSessionDetails session={instrument.market_session}/>}
-      {instrument && <ListingTradingStatus key={id} id={id}/>}
-      {instrument && <InstrumentCloseDetails key={id} instrument={instrument}/>}
-      {instrument && <MarketDataCapabilities key={'capabilities:' + id} id={id}/>}
+      {isEtf && <EtfDetails key={id} symbol={id}/>}
       {instrument && <InstrumentResearch key={'research:' + id} id={id}/>}
-      {instrument?.instrument_type?.toUpperCase() === 'ETF' && <EtfDetails key={id} symbol={id}/>}
-      {instrument && <TickerHistory instrument={instrument} account={account} currency={currency}/>}
-      <MarketGlossary/>
+      {instrument && <details className="asset-technical">
+        <summary>Mercado e fontes</summary>
+        {instrument.primary_listing && <p className="muted">Listagem principal no fornecedor</p>}
+        <MarketSessionDetails session={instrument.market_session}/>
+        <ListingTradingStatus key={id} id={id}/>
+        <InstrumentCloseDetails key={id} instrument={instrument}/>
+        <MarketDataCapabilities key={'capabilities:' + id} id={id}/>
+        <TickerHistory instrument={instrument} account={account} currency={currency}/>
+        <MarketGlossary/>
+      </details>}
     </section>}
     {tab === 'daily' && <section className="panel instrument-history">
-      <h2>Preço de fecho diário</h2>
-      <div className="investment-filters instrument-history-tools">
+      <div className="asset-chart-heading">
+        <div><h2>{adjusted ? 'Fecho diário ajustado' : 'Preço de fecho diário'}</h2>
+          {change !== undefined && <p className="asset-chart-change" data-trend={Math.sign(change)}>
+            <strong>{new Intl.NumberFormat('pt-PT', {style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2}).format(change)}</strong>
+            <span> no período</span>
+          </p>}
+        </div>
         <div className="portfolio-controls" role="group" aria-label="Período do preço">
           {(Object.keys(periods) as Period[]).map(value => <button key={value} aria-pressed={period === value}
             onClick={() => {setDates(undefined); setPeriod(value); setDateError('');}}>{value}</button>)}
         </div>
+      </div>
+      {rows.length > 0 && history && <>
+        <Chart rows={rows} field={field} currency={instrument?.currency ?? ''} variant="instrument"
+          markDailyGaps markers={chartEvents.markers} zoomable/>
+        <p className="muted asset-chart-source">{history.source} · <time dateTime={last}>{chartDate(Date.parse(last ?? ''))}</time>
+          {instrument?.currency && Number.isFinite(lastClose) && ' · ' + chartAmount(lastClose, instrument.currency)}
+          {history.stale && ' · Cache desatualizada'}
+        </p>
+        {history.warning && <p className="muted">{history.warning}</p>}
+      </>}
+      <details className="asset-technical">
+        <summary>Opções do gráfico e dados de fecho</summary>
         <label>Tipo de fecho<select value={adjusted ? 'adjusted' : 'raw'} onChange={event => setAdjusted(event.target.value === 'adjusted')}>
           <option value="raw">Fecho bruto</option><option value="adjusted">Fecho ajustado</option>
         </select></label>
-      </div>
       <details className="instrument-date-range">
         <summary>Escolher datas</summary>
         <form onSubmit={event => {
@@ -220,23 +243,20 @@ export default function InstrumentPage({id, account, currency, initialView}: {
         {dateError && <p role="alert">{dateError}</p>}
       </details>
       {dates && <p className="muted">Intervalo pedido · {dates.start} a {dates.end}</p>}
-      {rows.length && history ? <>
-          <p className="muted instrument-source">Fonte: {history.source} · {rows[0].date} a {history.as_of ?? last}
+      {rows.length > 0 && history && <>
+          <p className="muted">Fonte: {history.source} · {rows[0].date} a {history.as_of ?? last}
           </p>
           {history.cache_age_seconds !== undefined && history.cache_ttl_seconds !== undefined && <p className="muted">
             Idade da resposta · {history.cache_age_seconds} s · Limiar da cache de fechos · {history.cache_ttl_seconds} s
           </p>}
-          {history.stale && <ViewState kind="stale" title="Cache desatualizada">{history.warning && <p>{history.warning}</p>}</ViewState>}
-          {!history.stale && history.warning && <p className="muted">{history.warning}</p>}
           {history.coverage && <p className="muted">Histórico disponível de {history.coverage.first} a {history.coverage.last}.</p>}
           {history.ranges && <InstrumentPriceRanges ranges={history.ranges} source={history.source}
             currency={instrument?.currency} timezone={instrument?.market_session?.timezone}/>}
-          <Chart rows={rows} field={adjusted ? 'adjusted_close' : 'close'} currency={instrument?.currency ?? ''}
-            markDailyGaps markers={chartEvents.markers} zoomable/>
           <InstrumentChartEvents events={chartEvents} currency={instrument?.currency} rows={rows}/>
           {priceExport && <a download href={'/api/v1/' + path + '/prices.csv?' + priceExport}>
             Exportar {adjusted ? 'fechos ajustados' : 'fechos brutos'} em CSV</a>}
-          <details><summary>Observações EOD e adjusted close</summary><div className="market-table" role="region"
+          <details onToggle={event => setShowPriceTable(event.currentTarget.open)}>
+            <summary>Observações EOD e adjusted close</summary>{showPriceTable && <div className="market-table" role="region"
             aria-label="Tabela dos fechos diários" tabIndex={0}><table>
             <thead><tr><th scope="col">Data</th><th scope="col">Raw close</th><th scope="col">Adjusted close</th>
               {hasOHLC && <><th scope="col">Abertura</th><th scope="col">Máximo</th><th scope="col">Mínimo</th></>}
@@ -248,7 +268,7 @@ export default function InstrumentPage({id, account, currency, initialView}: {
               {hasVolume && <td>{row.volume ?? '—'}</td>}
               <td>{instrument?.currency ?? '—'}</td><td>{history.source}</td>
             </tr>)}</tbody>
-          </table></div></details>
+          </table></div>}</details>
           {!!history.coverage?.gaps.length && <details><summary>Lacunas de observação ({history.coverage.gaps.length})</summary>
             <ul>{history.coverage.gaps.map(gap => <li key={gap.after}>{gap.after} a {gap.before} · {gap.days_without_observations} dias sem observações</li>)}</ul>
           </details>}
@@ -256,11 +276,14 @@ export default function InstrumentPage({id, account, currency, initialView}: {
             <summary>Sessões previstas sem fecho ({history.coverage?.missing_sessions?.length})</summary>
             <ul>{history.coverage?.missing_sessions?.map(day => <li key={day}>{day}</li>)}</ul>
           </details>}
-        </> : <div className="chart-placeholder">{historyError ? <ViewState kind="error"
+        </>}
+      </details>
+      {(!rows.length || !history) && <div className="chart-placeholder">{historyError ? <ViewState kind="error"
           title={historyError.code === 'no_coverage' ? 'Histórico fora da cobertura' : 'Histórico indisponível'}><p>{historyError.message}</p>
           {historyError.code !== 'no_coverage' && <button type="button" onClick={() => setHistoryAttempt(value => value + 1)}>Tentar novamente</button>}
         </ViewState> :
           history ? <ViewState kind="empty" title="Sem preços no intervalo."/> : <ViewState kind="loading" title="A obter histórico…"/>}</div>}
     </section>}
+    {instrument && <div className="asset-price-alerts"><PriceAlerts id={id} currency={instrument.currency}/></div>}
   </div>;
 }

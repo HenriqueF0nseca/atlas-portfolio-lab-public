@@ -412,7 +412,6 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .payment-day-more {vertical-align:top;font-size:10px}
   .payment-agenda li a {min-height:44px}
 }
-
 .dividend-months {container-type:inline-size;margin:16px 0}
 .dividend-month-heading {margin-bottom:10px;font-size:13px}
 .dividend-year-note {margin:0 0 8px}
@@ -534,8 +533,27 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .instrument-tabs {margin-top:14px}
   .instrument-tabs button {padding-inline:10px;font-size:13px}
 }
-.instrument-history-tools .portfolio-controls {flex-wrap:wrap;overflow:visible}
-.instrument-history-tools button {min-height:44px}
+.asset-chart-heading {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 20px}
+.asset-chart-heading h2 {margin:0}
+.asset-chart-heading .portfolio-controls {overflow:visible;flex-wrap:wrap}
+.asset-chart-heading button,.instrument-history .portfolio-section-heading button {min-height:44px;border-radius:999px;border-color:transparent;background:var(--input)}
+.asset-chart-heading button[aria-pressed="true"],.instrument-history .portfolio-section-heading button[aria-pressed="true"] {background:var(--accent-surface);color:var(--accent)}
+.asset-chart-change {margin:4px 0;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.asset-chart-change strong {font-size:clamp(19px,2.4vw,25px);color:var(--text-strong)}
+.asset-chart-change[data-trend="1"] strong {color:var(--positive)}
+.asset-chart-change[data-trend="-1"] strong {color:var(--negative)}
+.asset-price-chart .chart {height:clamp(230px,35vw,365px)}
+.asset-chart-source {margin:0 0 6px;font-size:var(--type-detail);overflow-wrap:anywhere}
+.asset-technical summary,.asset-details > details > summary,.asset-etf details > summary {min-height:44px;align-content:center;color:var(--text-muted)}
+.asset-details > details,.asset-etf {border-top:1px solid var(--border)}
+.asset-etf {padding-block:12px}
+.asset-etf .etf-profile-facts {margin-bottom:4px}
+.live-quote-compact .asset-technical {margin:0}
+.asset-price-alerts summary {min-height:44px;align-content:center;color:var(--text-muted)}
+@media(max-width:640px) {
+  .instrument-page .instrument-tabs {flex-wrap:wrap;overflow:visible}
+  .instrument-page .instrument-tabs button {min-height:44px}
+}
 .instrument-source {margin:12px 0 0}
 .instrument-facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:16px}
 .instrument-facts > div {padding:10px 12px;border-left:2px solid var(--border);background:var(--canvas);overflow-wrap:anywhere}

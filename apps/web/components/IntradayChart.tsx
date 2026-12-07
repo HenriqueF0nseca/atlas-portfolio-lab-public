@@ -50,7 +50,7 @@ export default function IntradayChart({id}: {id: string}) {
   const result = current?.result;
   const lastDay = result?.data.at(-1)?.date.slice(0, 10);
   const rows = result?.data.filter(row => range === '1W' || row.date.startsWith(lastDay ?? '')) ?? [];
-  return <section className="panel">
+  return <section className="panel instrument-history">
     <div className="portfolio-section-heading">
       <h2>Intradiário{result ? (result.sampled ? ' · Cotações observadas' : ' · Barras de 1 minuto') : ''}</h2>
       <div role="group" aria-label="Período intradiário">
@@ -58,20 +58,23 @@ export default function IntradayChart({id}: {id: string}) {
           onClick={() => setRange(period)}>{period}</button>)}
       </div>
     </div>
-    {Boolean(result?.routing?.length) && <details className="intraday-source">
-      <summary>Como foi escolhida a fonte</summary>
-      <ul>{result?.routing?.map(reason => <li key={reason}>{reason}</li>)}</ul>
-    </details>}
-    {result && rows.length ? <><Chart rows={rows} field="close" currency={result.currency} intraday/>
-        <p className="muted">{result.source}{result.exchange && ' · ' + result.exchange} · {rows.length} observações · Hora de Lisboa</p>
+    {result && rows.length ? <><Chart rows={rows} field="close" currency={result.currency} intraday variant="instrument"/>
+        <p className="muted asset-chart-source">{result.source} · <time dateTime={rows.at(-1)!.date}>{chartDate(Date.parse(rows.at(-1)!.date), true, true)}</time>
+          {' · Hora de Lisboa'}{result.stale && ' · Cache desatualizada'}</p>
+        <details className="asset-technical">
+        <summary>Dados da sessão</summary>
+        <p className="muted">{result.exchange && result.exchange + ' · '}{rows.length} observações</p>
         <dl className="quote-timestamps">
-          <div><dt>Última observação na vista</dt><dd><time dateTime={rows.at(-1)!.date}>{chartDate(Date.parse(rows.at(-1)!.date), true, true)}</time></dd></div>
           {result.fetched_at && <div><dt>Última consulta com dados</dt><dd><time dateTime={result.fetched_at}>{chartDate(Date.parse(result.fetched_at), true, true)}</time></dd></div>}
         </dl>
         <p className="muted">{result.delay}</p>
-        {result.stale && <ViewState kind="stale" title="Cache desatualizada"/>}</> :
+        </details></> :
       <div className="chart-placeholder">{current?.error ? <ViewState kind="error" title="Intradiário indisponível"><p>{current.error}</p></ViewState> :
         result ? <ViewState kind="empty" title="Sem observações intradiárias disponíveis nos últimos sete dias."/> :
           <ViewState kind="loading" title="A obter histórico intradiário…"/>}</div>}
+    {Boolean(result?.routing?.length) && <details className="intraday-source asset-technical">
+      <summary>Como foi escolhida a fonte</summary>
+      <ul>{result?.routing?.map(reason => <li key={reason}>{reason}</li>)}</ul>
+    </details>}
   </section>;
 }

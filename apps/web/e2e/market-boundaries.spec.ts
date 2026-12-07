@@ -170,6 +170,7 @@ for (const timezoneId of ['Europe/Lisbon', 'America/New_York']) {
       await expect(page.getByLabel('Data da análise')).toHaveValue('2026-07-10');
       await expect(page.getByText('123,00', {exact: false}).first()).toBeVisible();
       await page.goto('/instruments/TEST.US?account=demo&view=details');
+      await page.getByText('Mercado e fontes', {exact: true}).click();
       await expect(page.getByText('America/New_York', {exact: true})).toBeVisible();
       await expect(page.locator('time[datetime="2026-07-10T16:00:00-04:00"]')).toHaveText('21:00');
     });
