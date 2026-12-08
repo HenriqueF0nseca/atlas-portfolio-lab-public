@@ -330,7 +330,9 @@ test('CSV upload reads a Windows-encoded file and prepares its mapped operations
     expect(route.request().postDataJSON().transactions).toEqual([
       {instrument_id: 'AMD.US', date: '2026-01-02', side: 'BUY', quantity: '0.25', price: '223.47', currency: 'USD'},
     ]);
-    return route.fulfill({json: {ready: {transactions: 1, payments: 0}, warnings: [], errors: []}});
+    return route.fulfill({json: {ready: {transactions: 1, payments: 0}, errors: [],
+      warnings: [{category: 'transactions', line: 1, message: 'A moeda precisa de revisão.'}],
+      duplicates: [{category: 'transactions', line: 1, message: 'Operação já registada.'}]}});
   });
   await page.goto('/transactions?account=demo');
   await expect(page.locator('.transaction-import select').first().locator('option')).toHaveCount(2);
@@ -349,7 +351,9 @@ test('CSV upload reads a Windows-encoded file and prepares its mapped operations
   await expect(file).toHaveValue(/carteira\.csv$/);
   await expect(page.getByText('Compras e vendas lidas · 1.', {exact: true})).toBeVisible();
   await page.getByRole('button', {name: 'Validar lote'}).click();
-  await expect(page.getByRole('region', {name: 'Pré-visualização da importação'})).toContainText('Operações validadas · 1');
+  const review = page.getByRole('region', {name: 'Pré-visualização da importação'});
+  await expect(review).toContainText('Operações validadas · 1');
+  await expect(review).toContainText('Já registadas · 1. Avisos · 1. Erros a corrigir · 0.');
 });
 
 function demoXtbWorkbook(rows = [

@@ -55,7 +55,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
   const [xtb, setXtb] = useState<ReturnType<typeof parseXtbWorkbook>>();
   const [brokerFile, setBrokerFile] = useState<BrokerReport>();
   const automatic = Boolean(xtb || brokerFile);
-  const [reviewedFile, setReviewedFile] = useState<{transactions: Awaited<ReturnType<typeof resolveBrokerTrades>>;
+  const [reviewedFile, setReviewedFile] = useState<{transactions: Awaited<ReturnType<typeof resolveBrokerTrades>> | ReturnType<typeof tradesFromCsv>;
     payments: ReturnType<typeof xtbPayments>}>();
   const [dividendsOnly, setDividendsOnly] = useState(false);
   const needsXtbCurrency = xtb && !xtb.accountCurrency && (
@@ -235,7 +235,9 @@ export default function PortfolioImport({accounts = [], onImported}: {
         payload = {...account, transactions, payments: []};
       } else if (format === 'csv') {
         if (!csv) throw new Error('Leia os cabeçalhos do CSV antes de validar o lote.');
-        payload = {...account, transactions: tradesFromCsv(csv, mapping, decimal, String(data.get('import-source') ?? '')), payments: []};
+        const transactions = tradesFromCsv(csv, mapping, decimal, String(data.get('import-source') ?? ''));
+        setReviewedFile({transactions, payments: []});
+        payload = {...account, transactions, payments: []};
       } else if (format === 'xtb') {
         if (!xtb) throw new Error('Escolhe um relatório Excel da XTB.');
         const report = dividendsOnly ? {...xtb, trades: []} : xtb;
@@ -447,7 +449,10 @@ export default function PortfolioImport({accounts = [], onImported}: {
       <Issues title="Erros de formato" rows={formatErrors} id={id + '-format'} focus={focusIssue}/>
       {preview && <section aria-label="Pré-visualização da importação">
         <p role="status">Operações validadas · {preview.ready.transactions}. Pagamentos validados · {preview.ready.payments}.</p>
-        {automatic && reviewedFile && <details><summary>Ver operações do relatório</summary>
+        {(preview.errors.length > 0 || preview.warnings.length > 0 || Boolean(preview.duplicates?.length)) &&
+          <p>Já registadas · {preview.duplicates?.length ?? 0}. Avisos · {preview.warnings.length}.
+            {' '}Erros a corrigir · {preview.errors.length}.</p>}
+        {reviewedFile && <details><summary>Ver operações do relatório</summary>
           <ul>{reviewedFile.transactions.map((trade, index) => <li key={trade.external_reference ?? index}>
             <time dateTime={trade.date}>{trade.date}</time> · {trade.instrument_id} · {trade.side === 'BUY' ? 'Compra' : 'Venda'}
             {' · '}{trade.quantity} × {trade.price} {trade.currency}
@@ -459,7 +464,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
           </li>)}</ul>
         </details>}
         <Issues title="Erros a corrigir" rows={previewErrors} id={id + '-review'} focus={focusIssue}/>
-        <Issues title="Possíveis duplicados" rows={preview.warnings.map(physicalLine)}/>
+        <Issues title="Avisos da importação" rows={preview.warnings.map(physicalLine)}/>
         <Issues title="Operações já registadas" rows={(preview.duplicates ?? []).map(physicalLine)}/>
         <button type="button" disabled={busy || Boolean(preview.errors.length) ||
           preview.ready.transactions + preview.ready.payments === 0} onClick={confirm}>Confirmar importação</button>
