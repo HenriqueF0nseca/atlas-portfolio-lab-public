@@ -4,14 +4,20 @@ test('dividends open on monthly bars and a timeline, and keep net receipts separ
   const year = new Date().getUTCFullYear();
   await page.clock.setFixedTime(new Date(Date.UTC(year, 5, 15, 12)));
   await page.route('**/api/v1/portfolios', route => route.fulfill({json: [{id: 'demo', name: 'Demonstração'}]}));
-  await page.route('**/api/v1/instruments/metadata?*', route => route.fulfill({json: {data: {}}}));
+  await page.route('**/api/v1/instruments/metadata?*', route => route.fulfill({json: {data: {'TEST.US': {name: 'Empresa de teste'}}}}));
   await page.route('**/api/v1/portfolios/demo/dividend-payments?*', route => route.fulfill({json: {data: [
     {id: 'p1', payment_date: `${year}-06-02`, instrument_id: 'TEST.US', received_amount: '3.62', currency: 'USD'},
+    {id: 'p3', payment_date: `${year}-06-03`, instrument_id: 'TEST.US', received_amount: '1.38', currency: 'USD'},
     {id: 'p2', payment_date: `${year}-05-03`, instrument_id: 'OTHER.US', received_amount: '9', currency: 'USD'},
   ]}}));
+  await page.route('**/api/v1/portfolios/demo/dividends?*', route => route.fulfill({json: {data: [{
+    instrument: 'TEST.US', event_key: 'confirmed', quantity: '5',
+    payment_records: [{id: 'p1'}, {id: 'p3'}],
+  }]}}));
   await page.route('**/api/v1/portfolios/demo/dividend-projection?include_metrics=true', route => route.fulfill({json: {
     scheduled: [
       {instrument: 'FUND.TEST', payment_date: `${year}-06-21`, ex_date: `${year}-06-10`, amount: '7.01', currency: 'USD', quantity: '2'},
+      {instrument: 'TEST.US', payment_date: `${year}-06-25`, ex_date: `${year}-06-11`, amount: null, currency: 'USD'},
       {instrument: 'EU.TEST', payment_date: `${year + 1}-01-05`, ex_date: `${year}-12-28`, amount: '5', currency: 'EUR'},
     ],
   }}));
@@ -21,8 +27,19 @@ test('dividends open on monthly bars and a timeline, and keep net receipts separ
   const timeline = dashboard.getByRole('region', {name: 'Pagamentos de dividendos'});
   await expect(chart.getByRole('button')).toHaveCount(12);
   await expect(timeline.getByText('FUND.TEST')).toBeVisible();
-  await expect(timeline.getByText('TEST.US', {exact: true})).toBeVisible();
-  await expect(chart.getByRole('button', {name: /junho/i})).toHaveAccessibleName(/3,62.*7,01/);
+  await expect(timeline.getByRole('link', {name: 'Empresa de teste'})).toBeVisible();
+  const june = chart.getByRole('button', {name: /junho/i});
+  await expect(june).toHaveAccessibleName(/5,00.*7,01/);
+  const group = timeline.getByRole('listitem').filter({hasText: 'TEST.US'});
+  await expect(group).toHaveCount(1);
+  await expect(group).toContainText('5 ações elegíveis');
+  await expect(group).toContainText(/5,00/);
+  await expect(group).toContainText('Anunciado');
+  await june.hover();
+  await expect(dashboard.getByRole('tooltip')).toContainText(/Empresa de teste.*5,00/);
+  await expect(dashboard.getByRole('tooltip')).not.toContainText('FUND.TEST');
+  await june.press('Escape');
+  await expect(dashboard.getByRole('tooltip')).toHaveCount(0);
   expect(await dashboard.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
   await page.screenshot({path: test.info().outputPath('dividendos-claro.png'), fullPage: true, style: 'nextjs-portal {display:none}'});
   await page.evaluate(() => localStorage.setItem('atlas.theme', 'dark'));

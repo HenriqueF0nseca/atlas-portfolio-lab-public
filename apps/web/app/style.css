@@ -381,7 +381,15 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .dividend-dashboard-periods label {display:flex;align-items:center;gap:5px;font-size:var(--type-detail);color:var(--text-muted)}
 .dividend-dashboard-periods button {background:var(--panel);color:var(--text);border-color:var(--border)}
 .dividend-dashboard-periods button[aria-pressed="true"] {background:var(--accent-surface);color:var(--accent);border-color:var(--accent)}
-.dividend-dashboard-chart {margin-block:14px 20px}
+.dividend-dashboard-chart {position:relative;margin-block:14px 20px}
+.dividend-bar-tooltip {--tooltip-width:min(270px,100%);position:absolute;z-index:2;pointer-events:none;width:var(--tooltip-width);
+  left:clamp(0px,calc(var(--tooltip-x) - var(--tooltip-width) / 2),calc(100% - var(--tooltip-width)));
+  padding:10px 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--panel);box-shadow:var(--floating-shadow);
+  color:var(--text);font-size:var(--type-detail);overflow-wrap:anywhere}
+.dividend-bar-tooltip > span {display:block;color:var(--text-muted)}
+.dividend-bar-tooltip ul {margin:6px 0 0;padding:0;list-style:none}
+.dividend-bar-tooltip li {display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-block:2px}
+.dividend-bar-tooltip b {text-align:end;flex:none}
 .dividend-dashboard-chart header {margin-bottom:10px}
 .dividend-dashboard-chart h2,.dividend-timeline h2 {margin:0}
 .dividend-dashboard-key {display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--text-muted);font-size:var(--type-detail)}
@@ -412,14 +420,17 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .dividend-timeline-columns > span:last-child {text-align:end}
 .dividend-timeline-asset {display:flex;align-items:center;gap:7px;min-width:0}
 .dividend-timeline-asset > span {width:9px;height:9px;flex-shrink:0;border-radius:50%;background:var(--dividend-asset)}
-.dividend-timeline-row:has([data-announced="true"]) .dividend-timeline-asset > span {background:repeating-linear-gradient(135deg,var(--dividend-asset) 0 1px,transparent 1px 3px);border:1px solid var(--dividend-asset)}
+.dividend-timeline-row[data-forecast-only="true"] .dividend-timeline-asset > span {background:repeating-linear-gradient(135deg,var(--dividend-asset) 0 1px,transparent 1px 3px);border:1px solid var(--dividend-asset)}
 .dividend-timeline-asset a,.dividend-timeline-asset small {overflow-wrap:anywhere}
 .dividend-timeline-asset small {display:block;color:var(--text-muted)}
 .dividend-timeline-status {justify-self:start;padding:3px 6px;border-radius:5px;color:var(--positive);background:color-mix(in srgb,var(--positive) 10%,var(--panel));font-size:var(--type-detail)}
 .dividend-timeline-status[data-announced="true"] {color:var(--accent);background:var(--accent-surface)}
 .dividend-timeline-row dt {font-size:var(--type-detail);color:var(--text-muted)}
 .dividend-timeline-row dd {margin:0}
-.dividend-timeline-row > strong {text-align:end;overflow-wrap:anywhere}
+.dividend-timeline-statuses,.dividend-timeline-amounts {display:grid;gap:3px}
+.dividend-timeline-amounts {text-align:end;overflow-wrap:anywhere}
+.dividend-timeline-amounts [data-announced="true"] {color:var(--accent)}
+.dividend-timeline-amounts small {color:var(--text-muted)}
 .dividend-advanced-views {margin:0 0 6px}
 .dividend-advanced-views summary {min-height:44px;align-content:center;color:var(--text-muted)}
 @container (min-width:641px) {
@@ -431,9 +442,9 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .dividend-timeline-row {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"asset amount" "dates status";gap:3px 8px;padding-block:6px 10px}
   .dividend-timeline-asset {grid-area:asset}
   .dividend-timeline-asset a {display:inline-flex;align-items:center;min-height:44px}
-  .dividend-timeline-status {grid-area:status;justify-self:end}
+  .dividend-timeline-statuses {grid-area:status;justify-items:end}
   .dividend-timeline-row dl {grid-area:dates;display:flex;flex-wrap:wrap;gap:4px 10px}
-  .dividend-timeline-row > strong {grid-area:amount}
+  .dividend-timeline-amounts {grid-area:amount}
 }
 .payment-calendar {min-width:0;font-variant-numeric:tabular-nums}
 .payment-calendar-top {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 18px;margin:6px 0 16px}

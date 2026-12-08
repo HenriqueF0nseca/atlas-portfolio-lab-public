@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import {useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
+import {useEffect, useId, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import {api} from './api';
 import {dividendDate, dividendEventHref, dividendMoney, dividendMonthName, dividendPaymentHref} from './DividendPresentation';
 import {dashboardYield, dividendCagr, dividendSum, type DividendYieldRow} from './dividendDashboardMath';
@@ -15,6 +15,7 @@ type Projection = {scheduled?: Announcement[]; stale?: boolean; calendar_unavail
   metrics?: {yields: DividendYieldRow[]; growth: {inception?: string | null}}};
 type Event = {key: string; id: string; date: string; exDate?: string | null; href: string; announced: boolean;
   amount: string | null; unit: string | null; quantity?: string};
+type EligibleDistribution = {quantity: string; payment_records?: {id: string}[]};
 
 const colors = ['var(--accent)', 'var(--positive)', '#5977b8', '#b86b43', '#ad688d', '#54868a'];
 const percentage = new Intl.NumberFormat('pt-PT', {style: 'percent', maximumFractionDigits: 2});
@@ -26,9 +27,10 @@ function assetColor(id: string) {
   return {'--dividend-asset': colors[index]} as CSSProperties;
 }
 
-function useReport<T>(path: string, attempt: number) {
+function useReport<T>(path: string | undefined, attempt: number) {
   const [state, setState] = useState<{path: string; attempt: number; data?: T; error?: boolean}>();
   useEffect(() => {
+    if (!path) return;
     const controller = new AbortController();
     api(path, {signal: controller.signal}).then(data => {
       if (!controller.signal.aborted) setState({path, attempt, data});
@@ -37,7 +39,13 @@ function useReport<T>(path: string, attempt: number) {
     });
     return () => controller.abort();
   }, [path, attempt]);
-  return state?.path === path && state.attempt === attempt ? state : undefined;
+  return state?.path === path && state?.attempt === attempt ? state : undefined;
+}
+
+function dateSpan(dates: (string | null | undefined)[]) {
+  const known = dates.filter((date): date is string => Boolean(date)).sort();
+  const first = known[0], last = known.at(-1);
+  return first === last ? dividendDate(first) : dividendDate(first) + ' a ' + dividendDate(last);
 }
 
 export default function DividendDashboard({account, currency, hidden, requestedPeriod, selectedMonth, selectedUnit, update, advancedViews}: {
@@ -75,6 +83,8 @@ export default function DividendDashboard({account, currency, hidden, requestedP
     Array.from({length: 12}, (_, index) => future ? monthKey(currentYear, currentMonth + index) : monthKey(year, index));
   const activeMonth = selectedMonth && periods.includes(selectedMonth) && !history ? selectedMonth : undefined;
   const barScroll = useRef<HTMLDivElement>(null);
+  const [tooltip, setTooltip] = useState<{key: string; left: number; top: number}>();
+  const tooltipId = useId();
   const [barBounds, setBarBounds] = useState({before: false, after: false});
   const focusPeriod = activeMonth ?? (history ? String(currentYear) : future ? periods[0] :
     monthKey(year, year === currentYear ? currentMonth : year < currentYear ? 11 : 0));
@@ -113,14 +123,28 @@ export default function DividendDashboard({account, currency, hidden, requestedP
   const peak = Math.max(0, ...buckets.map(bucket => Number(bucket.net) + Number(bucket.gross)));
   const timeline = scoped.filter(row => !activeMonth || row.date.startsWith(activeMonth))
     .sort((left, right) => future ? left.date.localeCompare(right.date) : right.date.localeCompare(left.date));
-  const rowsByMonth = new Map<string, Event[]>();
+  const rowsByMonth = new Map<string, Map<string, Event[]>>();
   for (const row of timeline) {
-    const key = row.date.slice(0, 7);
-    const group = rowsByMonth.get(key) ?? [];
+    const month = row.date.slice(0, 7);
+    const instruments = rowsByMonth.get(month) ?? new Map<string, Event[]>();
+    const group = instruments.get(row.id) ?? [];
     group.push(row);
-    rowsByMonth.set(key, group);
+    instruments.set(row.id, group);
+    rowsByMonth.set(month, instruments);
   }
-  const names = useInstrumentNames(timeline.map(row => row.id));
+  const needsQuantities = !hidden && !history && !future && timeline.some(row => !row.announced);
+  const eligibilityStart = new Date(Date.UTC(year - 1, 9, 1)).toISOString().slice(0, 10);
+  const eligible = useReport<{data: EligibleDistribution[]; stale?: boolean}>(needsQuantities ?
+    root + 'dividends?start=' + eligibilityStart + (year < currentYear ? '&end=' + year + '-12-31' : '') : undefined, attempt);
+  const eligibleByPayment = new Map<string, EligibleDistribution | null>();
+  if (!eligible?.data?.stale) {
+    for (const event of eligible?.data?.data ?? []) {
+      for (const record of event.payment_records ?? []) {
+        eligibleByPayment.set(record.id, eligibleByPayment.has(record.id) ? null : event);
+      }
+    }
+  }
+  const names = useInstrumentNames(scoped.map(row => row.id));
   const selectedData = activeMonth ? buckets.filter(bucket => bucket.key === activeMonth) : buckets;
   const totalNet = dividendSum(selectedData.map(bucket => bucket.net));
   const totalGross = dividendSum(selectedData.map(bucket => bucket.gross));
@@ -134,6 +158,15 @@ export default function DividendDashboard({account, currency, hidden, requestedP
   const yearOptions = Array.from({length: 11}, (_, index) => currentYear + 1 - index);
   const periodTitle = history ? 'Desde ' + earliest : future ? 'Próximos 12 meses' : String(year);
   const titleFor = (key: string) => key.length === 4 ? key : dividendMonthName(Number(key.slice(0, 4)), Number(key.slice(5)) - 1) + ' de ' + key.slice(0, 4);
+  const tooltipBucket = hidden || future ? undefined : buckets.find(bucket => bucket.key === tooltip?.key);
+  const tooltipReceipts = tooltipBucket?.segments.filter(segment => !segment.announced) ?? [];
+  function showTooltip(key: string, target: HTMLButtonElement) {
+    if (hidden || future) return;
+    const chart = target.closest('.dividend-dashboard-chart')?.getBoundingClientRect();
+    if (!chart) return;
+    const bar = target.getBoundingClientRect();
+    setTooltip({key, left: bar.left + bar.width / 2 - chart.left, top: bar.top - chart.top});
+  }
 
   return <section className="dividend-dashboard" aria-label="Painel de dividendos">
     <dl className="dividend-dashboard-metrics">
@@ -169,7 +202,9 @@ export default function DividendDashboard({account, currency, hidden, requestedP
         <button type="button" disabled={!barBounds.after} aria-label="Ver períodos seguintes"
           onClick={() => barScroll.current?.scrollBy(240, 0)}>›</button>
       </div>}
-      <div ref={barScroll} className="dividend-bars" role="group" aria-label={history ? 'Dividendos por ano' : 'Dividendos por mês'}
+      <div ref={barScroll} className="dividend-bars" role="group" onScroll={() => setTooltip(undefined)}
+        onKeyDown={event => {if (event.key === 'Escape') setTooltip(undefined);}}
+        aria-label={history ? 'Dividendos por ano' : 'Dividendos por mês'}
         style={{gridTemplateColumns: `repeat(${periods.length}, minmax(58px, 1fr))`}}>
         {buckets.map(bucket => {
           const label = titleFor(bucket.key);
@@ -179,8 +214,15 @@ export default function DividendDashboard({account, currency, hidden, requestedP
           const change = previous > 0 ? (Number(bucket.net) - previous) / previous : undefined;
           const displayTotal = Number(bucket.net) || !Number(bucket.gross) ? bucket.net : bucket.gross;
           return <button key={bucket.key} type="button" data-period={bucket.key} aria-pressed={activeMonth === bucket.key}
+            aria-describedby={tooltipBucket?.key === bucket.key ? tooltipId : undefined}
             aria-label={hidden ? label : `${label} · Recebido ${paid?.data ? money(bucket.net) : 'indisponível'} · Anunciado ${projection?.data ? money(bucket.gross) : 'indisponível'}`}
-            onClick={() => history ? changePeriod(bucket.key) : update({divMonth: activeMonth === bucket.key ? undefined : bucket.key})}>
+            onMouseEnter={event => showTooltip(bucket.key, event.currentTarget)} onMouseLeave={() => setTooltip(undefined)}
+            onFocus={event => showTooltip(bucket.key, event.currentTarget)} onBlur={() => setTooltip(undefined)}
+            onClick={() => {
+              setTooltip(undefined);
+              if (history) changePeriod(bucket.key);
+              else update({divMonth: activeMonth === bucket.key ? undefined : bucket.key});
+            }}>
             <span className="dividend-bar-track" aria-hidden="true">
               {!hidden && peak > 0 && bucket.segments.map(segment => <span key={segment.id + ':' + segment.announced}
                 className="dividend-bar-segment" data-announced={segment.announced}
@@ -193,6 +235,14 @@ export default function DividendDashboard({account, currency, hidden, requestedP
           </button>;
         })}
       </div>
+      {tooltip && tooltipBucket && <div id={tooltipId} role="tooltip" className="dividend-bar-tooltip"
+        style={{'--tooltip-x': tooltip.left + 'px', top: tooltip.top} as CSSProperties}>
+        <strong>{titleFor(tooltipBucket.key)}</strong>
+        <span>Recebido líquido por ativo</span>
+        {tooltipReceipts.length ? <ul>
+          {tooltipReceipts.map(row => <li key={row.id}><span>{names[row.id] ?? row.id}</span><b>{money(row.amount)}</b></li>)}
+        </ul> : <span>{paid?.data ? 'Sem pagamentos recebidos' : 'Pagamentos indisponíveis'}</span>}
+      </div>}
     </div>
     <details className="dividend-advanced-views"><summary>Mais vistas</summary>{advancedViews}</details>
     <section className="dividend-timeline" aria-label="Pagamentos de dividendos">
@@ -207,17 +257,38 @@ export default function DividendDashboard({account, currency, hidden, requestedP
       {!!timeline.length && <div className="dividend-timeline-columns" aria-hidden="true">
         <span>Ativo</span><span>Estado</span><div><span>Ex-dividendo</span><span>Pagamento</span></div><span>Montante</span>
       </div>}
-      {[...rowsByMonth].map(([key, events]) => <section key={key} className="dividend-timeline-month" aria-label={titleFor(key)}>
+      {[...rowsByMonth].map(([key, instruments]) => <section key={key} className="dividend-timeline-month" aria-label={titleFor(key)}>
         <h3>{titleFor(key)}</h3>
-        <ul>{events.map(row => <li key={row.key} className="dividend-timeline-row" style={assetColor(row.id)}>
-          <div className="dividend-timeline-asset"><span aria-hidden="true"/><div><Link href={row.href}>{names[row.id] ?? row.id}</Link>
-            {(names[row.id] || (row.quantity && !hidden)) && <small>{[names[row.id] && row.id,
-              row.quantity && !hidden && '×' + Number(row.quantity).toLocaleString('pt-PT')].filter(Boolean).join(' · ')}</small>}</div></div>
-          <span className="dividend-timeline-status" data-announced={row.announced}>{row.announced ? 'Anunciado' : 'Recebido'}</span>
-          <dl><div><dt>Ex-dividendo</dt><dd>{dividendDate(row.exDate)}</dd></div><div><dt>Pagamento</dt>
-            <dd><time dateTime={row.date}>{dividendDate(row.date)}</time></dd></div></dl>
-          <strong>{row.amount != null && row.unit ? dividendMoney(row.amount, row.unit, hidden) : 'Por confirmar'}</strong>
-        </li>)}</ul>
+        <ul>{[...instruments].map(([id, events]) => {
+          const receipts = events.filter(row => !row.announced);
+          const upcoming = events.filter(row => row.announced);
+          const linked = receipts.length ? eligibleByPayment.get(receipts[0].key.slice(5)) : undefined;
+          const quantity = receipts.length ? (linked && receipts.every(row => eligibleByPayment.get(row.key.slice(5)) === linked)
+            ? linked.quantity : undefined) : upcoming.length === 1 ? upcoming[0].quantity : undefined;
+          const quantityText = !hidden && quantity && Number(quantity) > 0
+            ? new Intl.NumberFormat('pt-PT', {maximumFractionDigits: 8}).format(Number(quantity)) +
+              (Number(quantity) === 1 ? ' ação elegível' : ' ações elegíveis') : undefined;
+          const description = [names[id] && id, quantityText ?? (events.length > 1 ? events.length + ' pagamentos' : undefined)].filter(Boolean);
+          const net = receipts.length ? money(dividendSum(receipts.map(row => row.amount!))) : undefined;
+          const knownGross = upcoming.flatMap(row => row.amount == null || !row.unit ? [] : [row.amount]);
+          const gross = knownGross.length ? money(dividendSum(knownGross)) : undefined;
+          const unconfirmed = knownGross.length < upcoming.length;
+          return <li key={id} className="dividend-timeline-row" data-forecast-only={!receipts.length} style={assetColor(id)}>
+            <div className="dividend-timeline-asset"><span aria-hidden="true"/><div><Link href={(receipts[0] ?? events[0]).href}>{names[id] ?? id}</Link>
+              {!!description.length && <small>{description.join(' · ')}</small>}</div></div>
+            <div className="dividend-timeline-statuses">
+              {!!receipts.length && <span className="dividend-timeline-status">Recebido</span>}
+              {!!upcoming.length && <span className="dividend-timeline-status" data-announced="true">Anunciado</span>}
+            </div>
+            <dl><div><dt>Ex-dividendo</dt><dd>{dateSpan(events.map(row => row.exDate))}</dd></div>
+              <div><dt>Pagamento</dt><dd>{dateSpan(events.map(row => row.date))}</dd></div></dl>
+            <div className="dividend-timeline-amounts">
+              {net && <strong aria-label={'Recebido líquido ' + net}>{net}</strong>}
+              {gross && <strong aria-label={'Anunciado bruto ' + gross} data-announced="true">{gross}</strong>}
+              {unconfirmed && <small>Por confirmar</small>}
+            </div>
+          </li>;
+        })}</ul>
       </section>)}
     </section>
   </section>;
