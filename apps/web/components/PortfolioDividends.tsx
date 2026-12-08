@@ -9,6 +9,7 @@ import {ReceivedDividends, DividendProjection} from './DividendCash';
 import DividendMonths from './DividendMonths';
 import DividendMetrics from './DividendMetrics';
 import DividendPaymentCalendar from './DividendPaymentCalendar';
+import DividendDashboard from './DividendDashboard';
 import {DividendMonthComparison, DividendQuarters} from './DividendCalendarTotals';
 import AccountRouteSelect from './AccountRouteSelect';
 import {portfolioLink} from './portfolioLinks';
@@ -87,7 +88,8 @@ export default function PortfolioDividends({hidden: hiddenLocally = false, accou
     ? requestedYear : currentYear;
   const requestedView = query.get('view');
   const mode = requestedView === 'received' || requestedView === 'projection' || requestedView === 'declared' ||
-    requestedView === 'metrics' || requestedView === 'history' ? requestedView : 'calendar';
+    requestedView === 'metrics' || requestedView === 'history' || requestedView === 'calendar' ? requestedView :
+    query.has('paymentMonth') ? 'calendar' : 'dashboard';
   const declared = mode === 'declared';
   const eventMode = mode === 'history' || declared;
   const selectedUnit = query.get('divCurrency') ?? '';
@@ -154,27 +156,33 @@ export default function PortfolioDividends({hidden: hiddenLocally = false, accou
     update({year: String(year + offset), month: undefined});
   }
 
+  const viewControls = <div className="dividend-views" role="group" aria-label="Vista dos dividendos">
+    {mode !== 'dashboard' && <button onClick={() => update({view: undefined, paymentMonth: undefined})}>Visão geral</button>}
+    {mode !== 'dashboard' && <button aria-pressed={mode === 'calendar'} onClick={() => update({view: 'calendar', month: undefined})}>Calendário</button>}
+    <button aria-pressed={mode === 'received'} onClick={() => update({view: 'received', month: undefined})}>Recebidos</button>
+    <button aria-pressed={mode === 'projection'} onClick={() => update({view: 'projection', month: undefined})}>
+      {mode === 'dashboard' ? 'Previsão detalhada' : 'Previsão'}</button>
+    <button aria-pressed={mode === 'history'} onClick={() => update({view: 'history', month: undefined})}>Histórico estimado</button>
+    <button aria-pressed={declared} onClick={() => update({view: 'declared', month: undefined})}>Declarados</button>
+    <button aria-pressed={mode === 'metrics'} onClick={() => update({view: 'metrics', month: undefined})}>Métricas</button>
+  </div>;
   return <>
     <PageHeading title="Dividendos" back={portfolioLink('/portfolio', account, currency)}/>
     <AccountRouteSelect account={account} route="/dividends" currency={currency}/>
     <section className="panel dividend-calendar" id="dividendos">
       {mode === 'history' && month === undefined && <DividendOverview key={account + ':' + year} account={account} year={year}
         currentYear={currentYear} hidden={hidden} showView={view => update({view, month: undefined})}/>}
-      <div className="dividend-toolbar">
-      <div className="dividend-views" role="group" aria-label="Vista dos dividendos">
-        <button aria-pressed={mode === 'calendar'} onClick={() => update({view: undefined, month: undefined})}>Calendário</button>
-        <button aria-pressed={mode === 'received'} onClick={() => update({view: 'received', month: undefined})}>Recebidos</button>
-        <button aria-pressed={mode === 'projection'} onClick={() => update({view: 'projection', month: undefined})}>Previsão</button>
-        <button aria-pressed={mode === 'history'} onClick={() => update({view: 'history', month: undefined})}>Histórico estimado</button>
-        <button aria-pressed={declared} onClick={() => update({view: 'declared', month: undefined})}>Declarados</button>
-        <button aria-pressed={mode === 'metrics'} onClick={() => update({view: 'metrics', month: undefined})}>Métricas</button>
-      </div>
+      {mode === 'dashboard' && <DividendDashboard key={account} account={account} currency={currency} hidden={hidden}
+        requestedPeriod={query.get('divPeriod')} selectedMonth={query.get('divMonth')} selectedUnit={unit} update={update}
+        advancedViews={viewControls}/>}
+      {mode !== 'dashboard' && <div className="dividend-toolbar">
+      {viewControls}
       {(mode === 'received' || eventMode) && <div className="dividend-year">
         <button aria-label="Ano anterior" disabled={year <= currentYear - 9} onClick={() => changeYear(-1)}>‹</button>
         <strong>{year}</strong>
         <button aria-label="Ano seguinte" disabled={year >= currentYear} onClick={() => changeYear(1)}>›</button>
       </div>}
-      </div>
+      </div>}
       {mode === 'calendar' && <DividendPaymentCalendar key={account} account={account} hidden={hidden}
         requestedMonth={query.get('paymentMonth')} onMonth={paymentMonth => update({paymentMonth})}/>}
       {mode === 'received' && <ReceivedDividends key={account + ':' + year} account={account} year={year} hidden={hidden}

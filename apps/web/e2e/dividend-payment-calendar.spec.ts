@@ -15,7 +15,7 @@ test('opens on a payment calendar with received and announced amounts already vi
       {instrument: 'NEXT.TEST', payment_date: `${year + 1}-01-05`, ex_date: `${year}-12-28`, amount: '5', currency: 'EUR'},
     ],
   }}));
-  await page.goto('/dividends?account=demo');
+  await page.goto('/dividends?account=demo&view=calendar');
   const calendar = page.getByRole('region', {name: 'Calendário de pagamentos'});
   const agenda = calendar.getByRole('region', {name: 'Pagamentos do mês'});
   await expect(calendar.getByRole('heading', {name: new RegExp(`dezembro.*${year}`, 'i')})).toBeVisible();

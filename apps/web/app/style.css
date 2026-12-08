@@ -370,6 +370,71 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .dividend-overview .dividend-totals {margin:0;padding:0;background:transparent;border:0}
 .dividend-overview > div > small {color:var(--text-muted);overflow-wrap:anywhere}
 .dividend-overview .dividend-overview-link {width:max-content;min-height:44px;padding-inline:0;color:var(--accent);background:transparent;border-color:transparent;text-align:left;font-size:13px}
+.dividend-dashboard {font-variant-numeric:tabular-nums;min-width:0;container-type:inline-size}
+.dividend-dashboard-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.dividend-dashboard-metrics div {min-width:0;display:grid;align-content:start;gap:4px;padding:12px;background:var(--input);border-radius:8px}
+.dividend-dashboard-metrics dt,.dividend-dashboard-metrics small {color:var(--text-muted);font-size:var(--type-detail)}
+.dividend-dashboard-metrics dd {margin:0;color:var(--text-strong);font-size:clamp(16px,2vw,22px);font-weight:700;overflow-wrap:anywhere}
+.dividend-dashboard-toolbar,.dividend-dashboard-chart header,.dividend-timeline > header {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px}
+.dividend-dashboard-periods {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.dividend-dashboard-periods button,.dividend-dashboard-periods select,.dividend-timeline header button {min-height:44px}
+.dividend-dashboard-periods label {display:flex;align-items:center;gap:5px;font-size:var(--type-detail);color:var(--text-muted)}
+.dividend-dashboard-periods button {background:var(--panel);color:var(--text);border-color:var(--border)}
+.dividend-dashboard-periods button[aria-pressed="true"] {background:var(--accent-surface);color:var(--accent);border-color:var(--accent)}
+.dividend-dashboard-chart {margin-block:14px 20px}
+.dividend-dashboard-chart header {margin-bottom:10px}
+.dividend-dashboard-chart h2,.dividend-timeline h2 {margin:0}
+.dividend-dashboard-key {display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--text-muted);font-size:var(--type-detail)}
+.dividend-dashboard-key span::before {content:"";display:inline-block;width:8px;height:8px;background:var(--accent);margin-inline-end:5px;border-radius:2px}
+.dividend-dashboard-key span[data-announced="true"]::before {background:repeating-linear-gradient(135deg,var(--accent) 0 1px,transparent 1px 3px);border:1px solid var(--accent)}
+.dividend-dashboard-key strong {color:var(--text-strong)}
+.dividend-bars {position:relative;display:grid;overflow-x:auto;gap:2px;scroll-padding-inline:6px}
+.dividend-bars-navigation {display:flex;justify-content:flex-end;gap:4px;margin-bottom:4px}
+.dividend-bars-navigation button {min-width:44px;min-height:44px;padding:0;background:var(--input);color:var(--text);border-color:var(--border)}
+.dividend-bars button {display:grid;grid-template-rows:clamp(105px,19vw,174px) auto auto;align-content:start;justify-items:center;min-width:0;gap:3px;padding:3px 1px 6px;background:none;color:var(--text-muted);border:1px solid transparent;border-radius:6px;font-size:var(--type-detail)}
+.dividend-bars button[aria-pressed="true"] {background:var(--accent-surface);border-color:var(--border-strong)}
+.dividend-bars button:focus-visible {outline-offset:-2px}
+.dividend-bar-track {width:100%;height:100%;display:flex;flex-direction:column-reverse;align-items:center;background:repeating-linear-gradient(to top,var(--border) 0 1px,transparent 1px 33.333%);box-shadow:inset 0 -1px var(--border)}
+.dividend-bar-segment {width:clamp(15px,42%,35px);background:var(--dividend-asset)}
+.dividend-bar-segment[data-announced="true"] {background:repeating-linear-gradient(135deg,var(--dividend-asset) 0 2px,transparent 2px 5px)}
+.dividend-bars strong {color:var(--text-strong);overflow-wrap:anywhere;font-size:var(--type-detail)}
+.dividend-bars small {overflow-wrap:anywhere}
+.dividend-bars [data-change="1"] {color:var(--positive)}
+.dividend-bars [data-change="-1"] {color:var(--negative)}
+.dividend-announced-amount {color:var(--accent)}
+.dividend-timeline {margin-bottom:18px;border-top:1px solid var(--border);padding-top:12px}
+.dividend-timeline-month h3 {margin:16px 0 2px;color:var(--text-muted);font-size:var(--type-detail);font-weight:500;text-transform:lowercase}
+.dividend-timeline ul {margin:0;padding:0;list-style:none}
+.dividend-timeline-row,.dividend-timeline-columns {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(74px,.55fr) minmax(145px,1fr) minmax(84px,.6fr);align-items:center;gap:10px}
+.dividend-timeline-row {padding-block:7px;min-height:54px;border-bottom:1px solid var(--border);font-size:var(--type-data)}
+.dividend-timeline-columns {padding-block:8px;color:var(--text-muted);font-size:var(--type-detail);border-bottom:1px solid var(--border)}
+.dividend-timeline-columns > div,.dividend-timeline-row dl {display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:0}
+.dividend-timeline-columns > span:last-child {text-align:end}
+.dividend-timeline-asset {display:flex;align-items:center;gap:7px;min-width:0}
+.dividend-timeline-asset > span {width:9px;height:9px;flex-shrink:0;border-radius:50%;background:var(--dividend-asset)}
+.dividend-timeline-row:has([data-announced="true"]) .dividend-timeline-asset > span {background:repeating-linear-gradient(135deg,var(--dividend-asset) 0 1px,transparent 1px 3px);border:1px solid var(--dividend-asset)}
+.dividend-timeline-asset a,.dividend-timeline-asset small {overflow-wrap:anywhere}
+.dividend-timeline-asset small {display:block;color:var(--text-muted)}
+.dividend-timeline-status {justify-self:start;padding:3px 6px;border-radius:5px;color:var(--positive);background:color-mix(in srgb,var(--positive) 10%,var(--panel));font-size:var(--type-detail)}
+.dividend-timeline-status[data-announced="true"] {color:var(--accent);background:var(--accent-surface)}
+.dividend-timeline-row dt {font-size:var(--type-detail);color:var(--text-muted)}
+.dividend-timeline-row dd {margin:0}
+.dividend-timeline-row > strong {text-align:end;overflow-wrap:anywhere}
+.dividend-advanced-views {margin:0 0 6px}
+.dividend-advanced-views summary {min-height:44px;align-content:center;color:var(--text-muted)}
+@container (min-width:641px) {
+  .dividend-timeline-row dt {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+@container (max-width:640px) {
+  .dividend-dashboard-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dividend-timeline-columns {display:none}
+  .dividend-timeline-row {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"asset amount" "dates status";gap:3px 8px;padding-block:6px 10px}
+  .dividend-timeline-asset {grid-area:asset}
+  .dividend-timeline-asset a {display:inline-flex;align-items:center;min-height:44px}
+  .dividend-timeline-status {grid-area:status;justify-self:end}
+  .dividend-timeline-row dl {grid-area:dates;display:flex;flex-wrap:wrap;gap:4px 10px}
+  .dividend-timeline-row > strong {grid-area:amount}
+}
 .payment-calendar {min-width:0;font-variant-numeric:tabular-nums}
 .payment-calendar-top {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 18px;margin:6px 0 16px}
 .payment-calendar-top h2 {margin:0;font-size:clamp(20px,3vw,26px)}
