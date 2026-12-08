@@ -203,8 +203,8 @@ test('asset details disclose exchange clocks, last trading evidence and price pr
   await expect(page.getByText('America/New_York', {exact: true})).toBeVisible();
   await expect(page.getByText('14:30', {exact: true})).toBeVisible();
   await expect(page.getByText('21:00', {exact: true})).toBeVisible();
-  const status = page.getByRole('region', {name: 'Estado de negociação'}).filter({hasText: 'Inativo segundo o fornecedor'});
-  await expect(status).toBeVisible();
+  const status = page.locator('css:light=.asset-details details[open] > section[aria-label="Estado de negociação"]');
+  await expect(status).toContainText('Inativo segundo o fornecedor');
   await expect(status.locator('time')).toHaveAttribute('datetime', '2026-01-05');
   await page.getByText('Fechos e amplitude', {exact: true}).click();
   await expect(page.getByText(/A avaliação das posições usa o fecho bruto/)).toBeVisible();
