@@ -51,6 +51,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
   const [csv, setCsv] = useState<ParsedTradeCsv>();
   const [csvText, setCsvText] = useState('');
   const [fileName, setFileName] = useState('');
+  const [readingFile, setReadingFile] = useState(false);
   const [xtb, setXtb] = useState<ReturnType<typeof parseXtbWorkbook>>();
   const [brokerFile, setBrokerFile] = useState<BrokerReport>();
   const automatic = Boolean(xtb || brokerFile);
@@ -65,6 +66,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
   const request = useRef<{fingerprint: string; path: string; payload: object} | null>(null);
   const pending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const id = useId();
   useEffect(() => {
     if (destination && (xtb || brokerFile)) formRef.current?.requestSubmit();
@@ -119,6 +121,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
+    setReadingFile(true);
     setPreview(undefined);
     setValidation([]);
     setResult(undefined);
@@ -133,6 +136,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
     setFileName('');
     request.current = null;
     try {
+      if (file.size === 0) throw new Error('O ficheiro está vazio. Exporta novamente o relatório da corretora.');
       if (/\.xlsx$/i.test(file.name)) {
         setFormat('xtb');
         const sheets = await readTradeWorkbook(file);
@@ -150,8 +154,14 @@ export default function PortfolioImport({accounts = [], onImported}: {
         if (file.size > 2_000_000) throw new Error('O ficheiro CSV pode ter até 2 MB.');
         const bytes = new Uint8Array(await file.arrayBuffer());
         const encoding = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le' :
-          bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
-        const source = new TextDecoder(encoding, {fatal: true}).decode(bytes);
+          bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : undefined;
+        let source;
+        try {
+          source = new TextDecoder(encoding ?? 'utf-8', {fatal: true}).decode(bytes);
+        } catch {
+          if (encoding) throw new Error('A codificação do CSV é inválida. Exporta novamente o relatório.');
+          source = new TextDecoder('windows-1252').decode(bytes);
+        }
         const parsed = parseTradeCsv(source);
         const report = recognizeBrokerTable(parsed);
         if (report) setBrokerFile(report);
@@ -167,9 +177,12 @@ export default function PortfolioImport({accounts = [], onImported}: {
       } else throw new Error('Escolhe um ficheiro CSV, TSV ou Excel .xlsx.');
       setFileName(file.name);
     } catch (failure) {
-      setError(failure instanceof TypeError ? 'Não foi possível ler o CSV. Guarda o ficheiro em UTF-8.' : (failure as Error).message);
+      if (fileInput.current) fileInput.current.value = '';
+      setError(failure instanceof DOMException || failure instanceof TypeError
+        ? 'Não foi possível ler o ficheiro. Guarda uma cópia no dispositivo e tenta novamente.' : (failure as Error).message);
     } finally {
       pending.current = false;
+      setReadingFile(false);
       setBusy(false);
     }
   }
@@ -312,7 +325,13 @@ export default function PortfolioImport({accounts = [], onImported}: {
     <details>
       <summary>Importar transações e dividendos</summary>
       {!automatic && format !== 'xtb' && <p>Carrega o extrato da corretora e escolhe a conta de destino.</p>}
-      <form ref={formRef} onSubmit={submit} onChange={() => {setPreview(undefined); setValidation([]); setError(''); setMappingNotice('');}}>
+      <form ref={formRef} onSubmit={submit} onChange={event => {
+        if (event.target === fileInput.current) return;
+        setPreview(undefined);
+        setValidation([]);
+        setError('');
+        setMappingNotice('');
+      }}>
         <label>Destino da importação<select value={destination} disabled={busy} onChange={event => setDestination(event.target.value)}>
           <option value="">Criar conta</option>{accounts.filter(account => !account.archived_at && account.id !== 'aggregated').map(account =>
             <option key={account.id} value={account.id}>{account.name}</option>)}
@@ -321,16 +340,18 @@ export default function PortfolioImport({accounts = [], onImported}: {
           aria-invalid={nameInvalid || undefined} aria-describedby={nameInvalid ? descriptions : undefined}/></label>}
         {!automatic && <label>Formato do lote<select value={format} disabled={busy} onChange={event => {
           setFormat(event.target.value as typeof format);
+          if (fileInput.current) fileInput.current.value = '';
           setCsv(undefined); setCsvText(''); setXtb(undefined); setBrokerFile(undefined); setFileName('');
           setReviewedFile(undefined); setDividendsOnly(false);
         }}><option value="json">JSON</option><option value="csv">CSV de transações</option>
           <option value="xtb">Excel da XTB</option></select></label>}
-        <label>Carregar ficheiro de transações<input type="file" name="trade-file" accept=".csv,.tsv,.xlsx" disabled={busy}
+        <label>Carregar ficheiro de transações<input ref={fileInput} type="file" name="trade-file"
+          accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy}
           aria-describedby={(automatic || format === 'xtb') && batchInvalid ? descriptions : undefined} onChange={event => {
             const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = '';
             if (file) void loadTradeFile(file);
           }}/></label>
+        {readingFile && <p role="status">A ler o ficheiro…</p>}
         {fileName && <p role="status">Ficheiro lido · <bdi>{fileName}</bdi></p>}
         {brokerFile ? <p role="status">Compras e vendas lidas · {brokerFile.trades.length}.
           {brokerFile.ignored > 0 && ` Outros movimentos excluídos deste lote · ${brokerFile.ignored}.`}</p> :
@@ -360,7 +381,10 @@ export default function PortfolioImport({accounts = [], onImported}: {
         </> : <>
           <label>Transações em CSV<textarea key="csv" name="batch" rows={6} required readOnly={busy} maxLength={2_000_000} value={csvText}
             aria-invalid={batchInvalid || undefined} aria-describedby={batchInvalid ? descriptions : undefined}
-            onChange={event => {setCsvText(event.target.value); setCsv(undefined); setFileName('');}}/></label>
+            onChange={event => {
+              if (fileInput.current) fileInput.current.value = '';
+              setCsvText(event.target.value); setCsv(undefined); setFileName('');
+            }}/></label>
           <details><summary>Exemplos de CSV</summary>
             <p>Use Compra ou Venda na coluna da operação. Pode importar uma quantidade negativa quando a linha indica explicitamente uma venda.</p>
             <p>Vírgula entre campos e ponto decimal</p>

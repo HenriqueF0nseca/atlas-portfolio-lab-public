@@ -325,7 +325,7 @@ test('CSV validation errors can be downloaded with the original physical line', 
   expect(report.errors).toMatchObject([{line: 3, field: 'currency'}]);
 });
 
-test('CSV upload reads the file and prepares its mapped operations', async ({page}) => {
+test('CSV upload reads a Windows-encoded file and prepares its mapped operations', async ({page}) => {
   await page.route('**/api/v1/portfolio-imports/preview', route => {
     expect(route.request().postDataJSON().transactions).toEqual([
       {instrument_id: 'AMD.US', date: '2026-01-02', side: 'BUY', quantity: '0.25', price: '223.47', currency: 'USD'},
@@ -336,11 +336,18 @@ test('CSV upload reads the file and prepares its mapped operations', async ({pag
   await expect(page.locator('.transaction-import select').first().locator('option')).toHaveCount(2);
   await page.getByText('Importar transações e dividendos', {exact: true}).press('Enter');
   await page.getByLabel('Nome da nova conta').fill('CSV fictício');
-  await page.getByLabel('Carregar ficheiro de transações').setInputFiles({
+  const file = page.getByLabel('Carregar ficheiro de transações');
+  await file.setInputFiles({
+    name: 'carteira.csv', mimeType: 'text/csv', buffer: Buffer.alloc(0),
+  });
+  await expect(page.getByRole('alert').filter({hasText: 'O ficheiro está vazio'})).toBeVisible();
+  await file.setInputFiles({
     name: 'carteira.csv', mimeType: 'text/csv',
-    buffer: Buffer.from('instrument_id;date;side;quantity;price;currency\nAMD.US;2026-01-02;BUY;0,25;223,47;USD'),
+    buffer: Buffer.from('instrument_id;date;Operação;quantity;price;currency\nAMD.US;2026-01-02;Compra;0,25;223,47;USD', 'latin1'),
   });
   await expect(page.getByText('carteira.csv')).toBeVisible();
+  await expect(file).toHaveValue(/carteira\.csv$/);
+  await expect(page.getByText('Compras e vendas lidas · 1.', {exact: true})).toBeVisible();
   await page.getByRole('button', {name: 'Validar lote'}).click();
   await expect(page.getByRole('region', {name: 'Pré-visualização da importação'})).toContainText('Operações validadas · 1');
 });
