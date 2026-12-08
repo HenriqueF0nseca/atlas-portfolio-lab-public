@@ -19,7 +19,7 @@ export default function Layout({children}:{children:React.ReactNode}) {
       <AtlasNavigation/>
     </aside>
     <main>
-      <AtlasHeader/>
+      <AtlasHeader hostedAccess={process.env.ATLAS_INVITES === '1'}/>
       <Shortcuts/>
       <div id="atlas-content" tabIndex={-1}>{children}</div>
     </main>

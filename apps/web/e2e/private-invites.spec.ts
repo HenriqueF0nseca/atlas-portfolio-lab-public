@@ -8,15 +8,18 @@ test('any visitor can create and use an independent private account', async ({br
   const context = await browser.newContext({baseURL, ignoreHTTPSErrors: true});
   try {
     const second = await context.newPage();
+    await second.setViewportSize({width: 390, height: 844});
     const ids: string[] = [];
+    const password = 'friend-test-only-password';
     for (const [index, visitor] of [page, second].entries()) {
+      const username = `public-${index}-${Date.now()}`;
       await visitor.goto('/portfolio');
       await expect(visitor).toHaveURL(/\/entrar$/);
       expect((await visitor.request.get('/api/v1/portfolios')).status()).toBe(401);
       await visitor.getByRole('link', {name: 'Criar conta', exact: true}).click();
       await expect(visitor.getByRole('heading', {name: 'Criar conta no Atlas'})).toBeVisible();
-      await visitor.getByLabel('Utilizador').fill(`public-${index}-${Date.now()}`);
-      await visitor.getByLabel('Palavra-passe').fill('friend-test-only-password');
+      await visitor.getByLabel('Utilizador').fill(username);
+      await visitor.getByLabel('Palavra-passe').fill(password);
       await visitor.getByRole('button', {name: 'Criar conta', exact: true}).click();
       await expect(visitor).toHaveURL(/\/portfolio$/, {timeout: 45_000});
       const list = await visitor.request.get('/api/v1/portfolios');
@@ -24,13 +27,28 @@ test('any visitor can create and use an independent private account', async ({br
       const [initial] = await list.json();
       ids.push(initial.id);
       expect(await (await visitor.request.get('/api/v1/portfolios/aggregated/transactions')).json()).toEqual([]);
+      const header = visitor.locator('.atlas-header');
+      await header.getByText('Sessão', {exact: true}).press('Enter');
+      await expect(header.getByRole('link', {name: 'Gerir o meu acesso'})).toBeVisible();
+      const signOut = visitor.waitForResponse(response =>
+        new URL(response.url()).pathname === '/sair' && response.request().method() === 'POST');
+      await header.getByRole('button', {name: 'Terminar sessão'}).click();
+      expect((await signOut).status()).toBe(303);
+      await expect(visitor).toHaveURL(/\/entrar$/);
+      expect((await visitor.request.get('/api/v1/portfolios')).status()).toBe(401);
+      await visitor.getByLabel('Utilizador').fill(username);
+      await visitor.getByLabel('Palavra-passe').fill(password);
+      await visitor.getByRole('button', {name: 'Entrar', exact: true}).click();
+      await expect(visitor).toHaveURL(/\/portfolio$/);
+      const [restored] = await (await visitor.request.get('/api/v1/portfolios')).json();
+      expect(restored.id).toBe(initial.id);
     }
     expect(ids[0]).not.toBe(ids[1]);
     expect((await second.request.get(`/api/v1/portfolios/${ids[0]}/transactions`)).status()).toBe(404);
     await second.goto('/settings');
     await second.getByRole('link', {name: 'Gerir o meu acesso'}).click();
     await second.getByRole('link', {name: 'Código de recuperação'}).click();
-    await second.getByLabel('Palavra-passe atual').fill('friend-test-only-password');
+    await second.getByLabel('Palavra-passe atual').fill(password);
     await second.getByRole('button', {name: 'Gerar código'}).click();
     await expect(second.getByRole('heading', {name: 'Guarda o código de recuperação'})).toBeVisible();
     await expect(second.getByLabel('Código de recuperação')).toHaveValue(/^[A-Za-z0-9_-]{43}$/);

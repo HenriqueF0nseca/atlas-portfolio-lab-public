@@ -82,6 +82,16 @@ main {margin-left:var(--rail-width);padding:0 var(--page-gutter) 50px;max-width:
 .atlas-header-search {margin-left:auto;min-height:44px;display:flex;align-items:center}
 .atlas-theme-button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;border-color:transparent;background:transparent;padding:0 10px;color:var(--text-muted)}
 .atlas-theme-button:hover {background:var(--accent-surface);color:var(--accent)}
+.atlas-session {position:relative}
+.atlas-session > summary {display:flex;align-items:center;gap:6px;min-height:44px;margin:0;padding:0 10px;
+  border:1px solid transparent;border-radius:var(--control-radius);color:var(--text);font-weight:600}
+.atlas-session > summary:hover,.atlas-session[open] > summary {background:var(--accent-surface);color:var(--accent)}
+.atlas-session > div {position:absolute;z-index:6;inset:calc(100% + 4px) 0 auto auto;min-width:170px;padding:4px;
+  background:var(--panel);border:1px solid var(--border);border-radius:var(--panel-radius);box-shadow:var(--floating-shadow)}
+.atlas-session form {display:block}
+.atlas-session a,.atlas-session form button {display:flex;align-items:center;min-height:44px;width:100%;padding:0 10px;
+  background:transparent;border:0;border-radius:var(--control-radius);text-align:start;font-weight:600;color:var(--text)}
+.atlas-session a:hover,.atlas-session form button:hover {background:var(--hover)}
 .atlas-header {flex-wrap:wrap}
 .atlas-mobile-menu {display:none}
 .skip-link {position:fixed;top:8px;left:8px;z-index:10;translate:0 -160%;padding:12px;background:var(--action);color:var(--action-text);border-radius:6px}
