@@ -52,6 +52,7 @@ test('portfolio filters chart observations by period and hides private values', 
     json: {
       source: 'TEST ONLY',
       series: [{fetched_at: '2026-01-10T18:25:00Z'}],
+      open_position_gain: '-20.47',
       data: [
         {date: '2026-01-02', value: '201'},
         {date: '2026-01-09', value: '202'},
@@ -64,7 +65,7 @@ test('portfolio filters chart observations by period and hides private values', 
   await expect(page.getByRole('combobox', {name: 'Conta', exact: true})).toHaveValue('aggregated');
   await expect(page.getByRole('combobox', {name: 'Moeda de avaliação', exact: true})).toHaveValue('USD');
   await expect(summary.getByText(/203,00/).first()).toBeVisible();
-  await expect(summary.getByText(/\+1,00/)).toBeVisible();
+  await expect(summary.locator('.portfolio-loss')).toHaveText(/20,47/);
   await expect(summary.locator('time[datetime="2026-01-10"]')).toBeVisible();
   await expect(summary.locator('time[datetime="2026-01-10T18:25:00.000Z"]')).toBeVisible();
   await page.getByRole('button', {name: 'Valor diário', exact: true}).click();
@@ -75,6 +76,7 @@ test('portfolio filters chart observations by period and hides private values', 
   await page.getByText('Ver observações', {exact: true}).click();
   await expect(page.getByText('Última observação disponível')).toBeVisible();
   await page.getByRole('button', {name: 'Ocultar valores'}).click();
+  await expect(summary.getByText(/20,47/)).toHaveCount(0);
   await expect(page.getByRole('img', {name: /Histórico em USD/})).toHaveCount(0);
   await expect(page.getByText('Ver observações', {exact: true})).toHaveCount(0);
   const sections = page.getByRole('navigation', {name: 'Secções da carteira'});
