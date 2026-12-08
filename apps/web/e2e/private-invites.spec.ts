@@ -28,7 +28,9 @@ test('any visitor can create and use an independent private account', async ({br
       ids.push(initial.id);
       expect(await (await visitor.request.get('/api/v1/portfolios/aggregated/transactions')).json()).toEqual([]);
       const header = visitor.locator('.atlas-header');
-      await header.getByText('Sessão', {exact: true}).press('Enter');
+      const session = header.locator('.atlas-session > summary');
+      await expect(session).toContainText('Sessão');
+      await session.press('Enter');
       await expect(header.getByRole('link', {name: 'Gerir o meu acesso'})).toBeVisible();
       const signOut = visitor.waitForResponse(response =>
         new URL(response.url()).pathname === '/sair' && response.request().method() === 'POST');
