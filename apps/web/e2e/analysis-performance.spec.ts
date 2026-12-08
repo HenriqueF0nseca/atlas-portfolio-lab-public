@@ -22,8 +22,8 @@ test('Deep Dive opens with merged exposure and makes the unclassified weight vis
   }}));
   await page.route('**/api/v1/portfolios/demo/positions*', route => route.fulfill({json: {}}));
   await page.route('**/api/v1/portfolios/demo/allocation-profiles*', route => route.fulfill({json: {
-    profiles: {'TEST.US': {kind: 'Common Stock', holdings: []}, 'ETF.US': {kind: 'ETF', observed_on: '2026-02-01',
-      holdings: [{ticker: 'TEST.US', weight: '25'}, {ticker: 'CASH.USD', weight: '20'}]}},
+    profiles: {'TEST.US': {kind: 'Common Stock', sector: 'Technology', holdings: []}, 'ETF.US': {kind: 'ETF', observed_on: '2026-02-01',
+      holdings: [{ticker: 'TEST.US', weight: '25', sector: 'Technology'}, {ticker: 'CASH.USD', weight: '20'}]}},
     source: 'Test fixture', stale: [], unavailable: [],
   }}));
   await page.goto('/analysis?account=demo&currency=EUR&as_of=2026-02-02');
@@ -59,6 +59,11 @@ test('Deep Dive opens with merged exposure and makes the unclassified weight vis
   await expect(segment).toHaveCSS('stroke', 'rgb(197, 165, 255)');
   await wheel.scrollIntoViewIfNeeded();
   await page.screenshot({path: test.info().outputPath('atlas-deep-dive-escuro.png'), style: 'nextjs-portal {display:none}'});
+  await page.getByLabel('Agrupar por').selectOption('sector');
+  await expect(page.getByRole('heading', {name: 'Exposição por setor'})).toBeVisible();
+  await page.getByRole('button', {name: 'Technology', exact: true}).click();
+  await expect(page.getByText(/Direto.*100,00.*Via ETF.*25,00/)).toBeVisible();
+  await expect(page.getByRole('link', {name: 'ETF.US', exact: true})).toBeVisible();
 });
 
 test('portfolio facts retain valuation date, expense coverage and observed risk window', async ({page}) => {

@@ -55,7 +55,7 @@ function Allocation({valuations, listings, value, currency, account, controls, l
   const {query, update} = usePageQuery();
   const requestedMode = query.get('agrupamento');
   const selectedMode = requestedMode && Object.hasOwn(allocationModes, requestedMode) ? requestedMode as Mode : 'positions';
-  const mode: Mode = deepDive ? 'holdings' : selectedMode;
+  const mode: Mode = deepDive ? requestedMode === 'sector' ? 'sector' : 'holdings' : selectedMode;
   const expanded = query.get('grupo');
   const [preview, setPreview] = useState<{mode: Mode; label: string}>();
   const [profileResult, setProfileResult] = useState<{key: string; data?: Profiles; error?: string}>();
@@ -131,17 +131,18 @@ function Allocation({valuations, listings, value, currency, account, controls, l
   }
 
   return <section className="panel portfolio-allocation" id="atribuicao">
-    <div className="investment-filters">{controls}{!deepDive && <label>Agrupar por
+    <div className="investment-filters">{controls}<label>Agrupar por
       <select value={mode} onChange={event => update({
         agrupamento: event.target.value === 'positions' ? undefined : event.target.value, grupo: undefined,
       })}>
-        {Object.entries(allocationModes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        {Object.entries(allocationModes).filter(([key]) => !deepDive || key === 'holdings' || key === 'sector')
+          .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
-    </label>}</div>
+    </label></div>
     {loading ? <p role="status">A obter alocação…</p> : error ? <div className="error">
       <p role="alert">{error}</p><button type="button" onClick={retry}>Tentar novamente</button>
     </div> : <>
-    <h2>{deepDive ? 'Exposição por empresa' : 'Atribuição'}</h2>
+    <h2>{deepDive ? mode === 'sector' ? 'Exposição por setor' : 'Exposição por empresa' : 'Atribuição'}</h2>
     <div className="allocation-layout">
     <div><div className="portfolio-ring" data-highlighted={Boolean(highlighted)}>
       {segments.length > 0 && <svg className="allocation-ring-slices" viewBox="0 0 100 100" role="group" aria-label="Fatias da atribuição">
