@@ -408,6 +408,7 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
       </details>}
     </section>
     <PortfolioOverviewCards key={'overview:' + account} account={account} currency={currency} hidden={privateView}
+      positions={positions} positionsError={positionsError}
       values={history?.positions} performance={history?.end_of_day_twr} loading={!history && !historyError}
       failed={Boolean(historyError)} refresh={refresh} cards={dashboardCards.cards} links={{
         positions: sectionHref('posicoes'), sales: sectionHref('vendas'), transactions: sectionHref('transacoes'),

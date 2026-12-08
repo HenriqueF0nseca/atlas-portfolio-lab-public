@@ -90,7 +90,7 @@ test('portfolio filters chart observations by period and hides private values', 
   await expect(page.getByRole('button', {name: 'Ocultar valores'})).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('portfolio sections separate open positions, sales and summary cards', async ({page}) => {
+test('portfolio summary stacks full-width sections with details', async ({page}) => {
   await page.route('**/api/v1/portfolios/demo/positions', route => route.fulfill({json: {
     'TEST.US': {quantity: '1.25', cost: '140', average_cost: '112', currency: 'USD'},
     'CLOSED.US': {quantity: '0', cost: '0', currency: 'USD'},
@@ -104,6 +104,9 @@ test('portfolio sections separate open positions, sales and summary cards', asyn
       local_value: '200', local_currency: 'USD', value: '200', currency: 'USD', fx: null}},
   }}));
   await page.route('**/api/v1/portfolios/demo/dividend-payments?*', route => route.fulfill({json: {totals: {USD: '2.50', EUR: '1.25'}}}));
+  await page.route('**/api/v1/portfolios/demo/transactions/page?limit=3', route => route.fulfill({json: {data: [
+    {id: 'purchase', date: '2026-01-02', side: 'BUY', instrument_id: 'TEST.US', quantity: '1.25', price: '112', currency: 'USD'},
+  ], next_cursor: null}}));
   await page.goto('/portfolio?account=demo&secao=posicoes');
 
   const positions = page.locator('#posicoes');
@@ -136,7 +139,23 @@ test('portfolio sections separate open positions, sales and summary cards', asyn
     .toHaveAttribute('href', '/transactions?account=demo&q=CLOSED.US&side=SELL&vendas=1#vendas');
 
   await sections.getByRole('link', {name: 'Resumo', exact: true}).click();
-  await expect(page.locator('.portfolio-overview-cards').getByRole('link', {name: /Ver posições abertas/})).toBeVisible();
+  const overview = page.locator('.portfolio-overview-cards');
+  await expect(overview.getByRole('link', {name: /Ver posições abertas/})).toBeVisible();
+  await expect(overview.getByText('1 posição aberta', {exact: true})).toBeVisible();
+  await expect(overview.getByText('1 posição fechada', {exact: true})).toBeVisible();
+  await expect(overview.getByText('Compra', {exact: true})).toBeVisible();
+  const sectionsLayout = await overview.locator(':scope > section').evaluateAll(nodes =>
+    nodes.map(node => {
+      const {x, y, width, bottom} = node.getBoundingClientRect();
+      return {x, y, width, bottom};
+    }));
+  expect(sectionsLayout).toHaveLength(6);
+  const [first, ...rest] = sectionsLayout;
+  for (const [index, section] of rest.entries()) {
+    expect(section.x).toBe(first.x);
+    expect(section.width).toBe(first.width);
+    expect(section.y).toBeGreaterThanOrEqual(sectionsLayout[index].bottom);
+  }
   await expect(page.locator('#atribuicao').getByText(/100\s*%/)).toBeVisible();
   await expect(page.locator('#dividendos').getByRole('listitem')).toHaveCount(2);
   await expect(page.locator('#desempenho').getByText(/15\s*%/)).toBeVisible();
@@ -145,6 +164,7 @@ test('portfolio sections separate open positions, sales and summary cards', asyn
     .toHaveAttribute('href', '/analysis?account=demo');
   await page.getByRole('button', {name: 'Ocultar valores'}).click();
   await expect(page.locator('#desempenho').getByText(/15\s*%/)).toHaveCount(0);
+  await expect(overview.getByText(/140,00/)).toHaveCount(0);
   await sections.getByRole('link', {name: 'Posições', exact: true}).click();
   await expect(open).toBeVisible();
   await expect(open.getByText(/160,00.*por unidade|\+42,86/)).toHaveCount(0);
