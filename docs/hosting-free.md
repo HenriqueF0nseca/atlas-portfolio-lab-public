@@ -51,3 +51,10 @@ Cria um cliente OAuth do tipo **Aplicação Web** no Google Auth Platform. Para 
 Guarda `ATLAS_GOOGLE_CLIENT_ID`, `ATLAS_GOOGLE_CLIENT_SECRET` e `ATLAS_GOOGLE_ORIGIN=https://atlaslab-b84n.onrender.com` nas variáveis do serviço Render. Mantém o segredo fora do Git. Cada segundo endereço onde quiseres ativar o botão precisa do próprio valor de origem e da respetiva URI autorizada no Google. Sem a configuração o Atlas apresenta o acesso habitual.
 
 No navegador, as pessoas que já têm conta entram primeiro no Atlas e escolhem **Definições → Gerir o meu acesso → Associar conta Google**. A primeira entrada com Google cria uma carteira privada nova quando o registo público está ativo. A aplicação Android 1.1 abre páginas numa WebView. O Google requer um navegador compatível para este método de autenticação.
+
+## Página de arranque do Atlas
+
+O [link de entrada](https://abrir-atlas.arcanewalnut32.chatgpt.site) está alojado separadamente e abre enquanto o Render arranca. O código está em `apps/launcher/worker.mjs`, com testes em `apps/launcher/worker.test.mjs`.
+
+A página verifica apenas o estado público de `/_preview/health` no Render e abre a Carteira no endereço habitual assim que recebe uma resposta de prontidão. O login e os dados da carteira continuam a ser tratados no Atlas. O atalho web instalado e o APK Android continuam a abrir o respetivo endereço original.
+
