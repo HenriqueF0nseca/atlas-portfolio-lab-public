@@ -13,7 +13,9 @@ test('asset position shows the selected account, native value and dated conversi
     realized: {USD: '30'}, dividends: {EUR: '1.25'}, transactions: [{id: 'a', date: '2026-05-30', instrument: symbol,
       side: 'SELL', quantity: '1', price: '130', currency: 'USD'}],
   }}));
-  await page.goto(`/instruments/${symbol}?account=demo&currency=EUR&view=position`);
+  await page.goto(`/instruments/${symbol}?account=demo&currency=EUR&view=position&carteira=posicoes`);
+  await expect(page.getByRole('link', {name: '← Carteira'}))
+    .toHaveAttribute('href', '/portfolio?account=demo&currency=EUR&secao=posicoes');
   await expect(page.getByRole('button', {name: 'Posição', exact: true})).toHaveAttribute('aria-pressed', 'true');
   const summary = page.getByRole('region', {name: 'Posição na carteira'});
   await expect(summary.getByText('Custo de compra', {exact: true})).toBeVisible();

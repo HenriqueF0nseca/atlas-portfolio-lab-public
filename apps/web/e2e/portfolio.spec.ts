@@ -115,7 +115,7 @@ test('portfolio summary stacks full-width sections with details', async ({page})
   await expect(positions.getByRole('button', {name: /Ganho não realizado/})).toBeVisible();
   const open = positions.getByRole('row', {name: /TEST.US/});
   await expect(open.getByRole('link', {name: /Empresa de teste com nome longo TEST.US/}))
-    .toHaveAttribute('href', '/instruments/TEST.US?account=demo&currency=USD&view=position');
+    .toHaveAttribute('href', '/instruments/TEST.US?account=demo&currency=USD&view=position&carteira=posicoes');
   await expect(open.locator('.position-value')).toContainText(/200,00/);
   await expect(open.getByText(/\+60,00/)).toBeVisible();
   await expect(open.getByText(/\+42,86/)).toBeVisible();
@@ -138,7 +138,7 @@ test('portfolio summary stacks full-width sections with details', async ({page})
   await salesNav.getByRole('link', {name: 'Vendas', exact: true}).click();
   await sales.getByText(/Posições fechadas/).click();
   await expect(sales.getByRole('link', {name: /Ativo fechado de teste CLOSED.US/}))
-    .toHaveAttribute('href', '/instruments/CLOSED.US?account=demo&currency=USD&view=position');
+    .toHaveAttribute('href', '/instruments/CLOSED.US?account=demo&currency=USD&view=position&carteira=vendas');
   await expect(sales.getByRole('link', {name: 'Ver vendas de CLOSED.US'}))
     .toHaveAttribute('href', '/transactions?account=demo&q=CLOSED.US&side=SELL&vendas=1#vendas');
 

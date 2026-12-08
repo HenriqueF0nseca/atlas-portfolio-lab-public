@@ -35,9 +35,13 @@ function amount(value: string | number | undefined, currency: string, hidden: bo
   return chartAmount(value, currency, {signDisplay: signed ? 'exceptZero' : 'auto'});
 }
 
-function PositionAssetLink({id, name, account, currency}: {id: string; name?: string; account: string; currency: string}) {
+function PositionAssetLink({id, name, account, currency, closed}: {
+  id: string; name?: string; account: string; currency: string; closed?: boolean;
+}) {
   return <Link className="portfolio-instrument"
-    href={'/instruments/' + encodeURIComponent(id) + '?' + new URLSearchParams({account, currency, view: 'position'})}>
+    href={'/instruments/' + encodeURIComponent(id) + '?' + new URLSearchParams({
+      account, currency, view: 'position', carteira: closed ? 'vendas' : 'posicoes',
+    })}>
     <span className="portfolio-initial" aria-hidden="true">{id[0]}</span>
     <span className="portfolio-instrument-label"><strong>{name ?? id}</strong>
       {name && name !== id && <small>{id}</small>}
@@ -59,7 +63,7 @@ export function PortfolioClosedPositions({positions, account, currency, error}: 
       <p>Sem posições fechadas.</p> : <details className="portfolio-closed">
         <summary>Posições fechadas <span>{closed.length}</span></summary>
         <ul>{closed.map(id => <li key={id}>
-          <PositionAssetLink id={id} name={names[id]} account={account} currency={currency}/>
+          <PositionAssetLink id={id} name={names[id]} account={account} currency={currency} closed/>
           <Link href={sales + (sales.includes('?') ? '&' : '?') + new URLSearchParams({q: id, side: 'SELL', vendas: '1'}) + '#vendas'}
             aria-label={'Ver vendas de ' + id}>Ver vendas</Link>
         </li>)}</ul>

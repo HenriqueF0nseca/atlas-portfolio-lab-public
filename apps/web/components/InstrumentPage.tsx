@@ -48,13 +48,16 @@ export default function InstrumentPage({id, account, currency, initialView}: {
 }) {
   const path = 'instruments/' + encodeURIComponent(id);
   const {query} = usePageQuery();
+  const portfolioSection = query.get('carteira');
   const marketReturn = new URLSearchParams();
   for (const [origin, target] of [['marketQuery', 'q'], ['marketExchange', 'exchange'], ['marketCurrency', 'marketCurrency'],
     ['marketType', 'marketType']]) {
     const value = query.get(origin);
     if (value) marketReturn.set(target, value);
   }
-  const back = account || currency ? portfolioLink('/portfolio', account ?? 'aggregated', currency) :
+  const portfolio = portfolioLink('/portfolio', account ?? 'aggregated', currency);
+  const back = account || currency ? portfolio + (portfolioSection === 'posicoes' || portfolioSection === 'vendas'
+    ? (portfolio.includes('?') ? '&' : '?') + 'secao=' + portfolioSection : '') :
     '/search' + (marketReturn.size ? '?' + marketReturn : '');
   const [instrument, setInstrument] = useState<Instrument>();
   const [history, setHistory] = useState<History>();
