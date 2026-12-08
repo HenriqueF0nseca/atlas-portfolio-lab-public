@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import {useRef} from 'react';
+import {useRef, useState, type FormEvent} from 'react';
 import AtlasNavigation from './AtlasNavigation';
 import AtlasThemeButton from './AtlasTheme';
 import {usePortfolioPrivacy} from './PortfolioPrivacy';
@@ -9,10 +9,27 @@ import {usePathname} from 'next/navigation';
 
 export default function AtlasHeader({hostedAccess}: {hostedAccess: boolean}) {
   const menu = useRef<HTMLDetailsElement>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [sessionError, setSessionError] = useState(false);
   const {hidden, setHidden} = usePortfolioPrivacy();
   const pathname = usePathname();
   function closeMenu() {
     if (menu.current) menu.current.open = false;
+  }
+  async function signOut(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (leaving) return;
+    setLeaving(true);
+    setSessionError(false);
+    try {
+      const response = await fetch('/sair', {method: 'POST', mode: 'same-origin',
+        referrerPolicy: 'same-origin', redirect: 'manual'});
+      if (response.type !== 'opaqueredirect') throw new Error('Falha ao terminar sessão');
+      window.location.replace('/entrar');
+    } catch {
+      setSessionError(true);
+      setLeaving(false);
+    }
   }
   return <header className="atlas-header">
     <details ref={menu} className="atlas-mobile-menu" onKeyDown={event => {
@@ -37,9 +54,10 @@ export default function AtlasHeader({hostedAccess}: {hostedAccess: boolean}) {
       <summary>Sessão <span aria-hidden="true">⌄</span></summary>
       <div>
         <a href="/acesso">Gerir o meu acesso</a>
-        <form method="post" action="/sair">
-          <button type="submit">Terminar sessão</button>
+        <form method="post" action="/sair" onSubmit={signOut}>
+          <button type="submit" disabled={leaving}>{leaving ? 'A terminar sessão…' : 'Terminar sessão'}</button>
         </form>
+        {sessionError && <p role="alert">Não foi possível terminar sessão. Tenta novamente.</p>}
       </div>
     </details>}
   </header>;
