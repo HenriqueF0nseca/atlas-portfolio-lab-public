@@ -4,19 +4,28 @@ import {init} from './chartEngine';
 import {useAtlasTheme} from './AtlasTheme';
 import type {KeyboardEvent} from 'react';
 import {chartPoints} from './api';
-import {chartAmount, chartDate, chartTheme, nearestObservation, observationAtOrBefore, type ChartDateSelection} from './chartPresentation';
+import {chartAmount, chartDate, chartPeriodChange, chartTheme, nearestObservation, observationAtOrBefore,
+  type ChartDateSelection, type ChartPeriodMetric} from './chartPresentation';
 export type ChartMarker = {date: string; label: string};
 
 const pointTime = ([stamp]: [number, number]) => stamp;
+const chartGrids = {
+  portfolio: {left: 0, right: 0, top: 18, bottom: 15},
+  instrument: {left: 6, right: 28, top: 14, bottom: 9, containLabel: true},
+  standard: {left: 58, right: 36, top: 25, bottom: 40},
+};
 
-export default function Chart({rows, field, currency, variant, intraday, markDailyGaps, missingDates, markers, zoomable, selection}: {
+export default function Chart({rows, field, currency, variant, intraday, markDailyGaps, missingDates, markers, zoomable, selection, periodMetric}: {
   rows: Record<string, string>[]; field: string; currency: string; variant?: 'portfolio' | 'instrument'; intraday?: boolean; markDailyGaps?: boolean;
   missingDates?: string[];
   markers?: ChartMarker[];
   zoomable?: boolean;
   selection?: ChartDateSelection;
+  periodMetric?: ChartPeriodMetric;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const chartHandle = useRef<ReturnType<typeof init> | null>(null);
+  const tooltipLocked = useRef(false);
   const theme = useAtlasTheme();
   const observations = useMemo(() => chartPoints(rows, field), [rows, field]);
   const zoomKey = [observations[0]?.[0], observations.at(-1)?.[0], observations.length].join(':');
@@ -36,6 +45,23 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
   const direction = Math.sign(Number(visible.at(-1)?.[1]) - Number(visible[0]?.[1]));
   const first = visible[0]?.[0], last = visible.at(-1)?.[0];
   const zoomEnabled = zoomable && observations.length > 2;
+  const canMeasure = Boolean(periodMetric) && visible.length > 1;
+  const grid = chartGrids[variant ?? 'standard'];
+  const measurementKey = [zoomKey, start, size, currency, periodMetric].join(':');
+  const [measurement, setMeasurement] = useState<{key: string; anchor: number; end: number}>();
+  const measured = canMeasure && measurement?.key === measurementKey ? measurement : undefined;
+  const hasMeasurement = Boolean(measured);
+  const leftPoint = measured && visible[Math.min(measured.anchor, measured.end)];
+  const rightPoint = measured && visible[Math.max(measured.anchor, measured.end)];
+  const missing = useMemo(() => (missingDates ?? []).map(day => Date.parse(day))
+    .filter(stamp => Number.isFinite(stamp) && (!range || (first !== undefined && last !== undefined &&
+      stamp >= first && stamp <= last))), [missingDates, first, last, range]);
+  const crossesGap = leftPoint && rightPoint && missing.some(stamp => stamp > leftPoint[0] && stamp < rightPoint[0]);
+  const change = leftPoint && rightPoint && periodMetric && !crossesGap
+    ? chartPeriodChange(leftPoint[1], rightPoint[1], periodMetric) : undefined;
+  const domainStart = missing.reduce((edge, stamp) => Math.min(edge, stamp), first ?? 0);
+  const domainEnd = missing.reduce((edge, stamp) => Math.max(edge, stamp), last ?? 0);
+  const plotPercent = (stamp: number) => (stamp - domainStart) / (domainEnd - domainStart) * 100;
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
@@ -52,13 +78,11 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
       }
       points.push(point);
     }
-    for (const day of missingDates ?? []) {
-      const stamp = Date.parse(day);
-      if (!range || (first !== undefined && last !== undefined && stamp >= first && stamp <= last)) points.push([stamp, null]);
-    }
-    if (missingDates?.length) points.sort((left, right) => left[0] - right[0]);
+    for (const stamp of missing) points.push([stamp, null]);
+    if (missing.length) points.sort((left, right) => left[0] - right[0]);
     const hasGaps = points.some(([, value]) => value === null);
     const chart = init(node, undefined, {renderer: 'svg'});
+    chartHandle.current = chart;
     const annotations = (markers ?? []).map(marker => ({stamp: Date.parse(marker.date), label: marker.label}))
       .filter(marker => first !== undefined && last !== undefined && marker.stamp >= first && marker.stamp <= last);
     chart.setOption({
@@ -67,6 +91,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
       animation: false,
       tooltip: {
         ...tooltip,
+        show: !tooltipLocked.current,
         triggerOn: 'mousemove|click',
         confine: true,
         formatter: (params: unknown) => {
@@ -75,8 +100,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
           return `${chartDate(point[0], intraday, true)}\n${chartAmount(point[1], currency)}`;
         },
       },
-      grid: compact ? {left: 0, right: 0, top: 18, bottom: 15} : instrument ?
-        {left: 6, right: 28, top: 14, bottom: 9, containLabel: true} : {left: 58, right: 36, top: 25, bottom: 40},
+      grid,
       xAxis: {show: !compact, type: 'value', scale: true, min: 'dataMin', max: 'dataMax', splitLine: {show: false},
         axisLine: {onZero: false, show: !instrument}, axisTick: {show: !instrument}, axisLabel: {
         ...axisLabel, showMinLabel: true, showMaxLabel: true, formatter: (value: number) => chartDate(value, intraday),
@@ -101,17 +125,85 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
             ...annotations.map(marker => ({xAxis: marker.stamp, name: marker.label,
               label: {show: !instrument, formatter: marker.label, position: 'insideEndTop'}}))]} : undefined}],
     });
-    if (compact && visible.length > 1) {
+    if (!canMeasure && compact && visible.length > 1) {
       chart.getZr().on('click', event => {
         if (!chart.containPixel('grid', [event.offsetX, event.offsetY])) return;
         const stamp = chart.convertFromPixel({xAxisIndex: 0}, event.offsetX);
         if (Number.isFinite(stamp)) setStamp(visible[nearestObservation(visible, stamp, pointTime)][0]);
       });
     }
+    let press: {pointer: number; x: number; anchor: number; dragged: boolean} | undefined;
+    function coordinates(event: PointerEvent): [number, number] {
+      const bounds = node!.getBoundingClientRect();
+      return [event.clientX - bounds.left, event.clientY - bounds.top];
+    }
+    function closest(x: number) {
+      const stamp = chart.convertFromPixel({xAxisIndex: 0}, x);
+      return Number.isFinite(stamp) ? nearestObservation(visible, stamp, pointTime) : undefined;
+    }
+    function startDrag(event: PointerEvent) {
+      if (!event.isPrimary || event.button !== 0 || press) return;
+      const point = coordinates(event);
+      if (!chart.containPixel('grid', point)) return;
+      const anchor = closest(point[0]);
+      if (anchor === undefined) return;
+      press = {pointer: event.pointerId, x: event.clientX, anchor, dragged: false};
+      node!.setPointerCapture(event.pointerId);
+    }
+    function moveDrag(event: PointerEvent) {
+      if (!press || event.pointerId !== press.pointer || (!press.dragged && Math.abs(event.clientX - press.x) < 5)) return;
+      if (!press.dragged) chart.dispatchAction({type: 'hideTip'});
+      press.dragged = true;
+      const anchor = press.anchor;
+      const end = closest(coordinates(event)[0]);
+      if (end === undefined) return;
+      setMeasurement(previous => previous?.key === measurementKey && previous.anchor === anchor && previous.end === end
+        ? previous : {key: measurementKey, anchor, end});
+    }
+    function finishDrag(event: PointerEvent) {
+      if (!press || event.pointerId !== press.pointer) return;
+      moveDrag(event);
+      if (!press.dragged) {
+        setMeasurement(undefined);
+        setStamp(visible[press.anchor][0]);
+      }
+      press = undefined;
+    }
+    function cancelDrag(event: PointerEvent) {
+      if (!press || event.pointerId !== press.pointer) return;
+      if (press.dragged) setMeasurement(undefined);
+      press = undefined;
+    }
+    if (canMeasure) {
+      node.addEventListener('pointerdown', startDrag);
+      node.addEventListener('pointermove', moveDrag);
+      node.addEventListener('pointerup', finishDrag);
+      node.addEventListener('pointercancel', cancelDrag);
+      node.addEventListener('lostpointercapture', cancelDrag);
+    }
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(node);
-    return () => {observer.disconnect(); chart.dispose();};
-  }, [visible, currency, variant, intraday, markDailyGaps, missingDates, markers, first, last, range, setStamp, theme]);
+    return () => {
+      observer.disconnect();
+      if (canMeasure) {
+        node.removeEventListener('pointerdown', startDrag);
+        node.removeEventListener('pointermove', moveDrag);
+        node.removeEventListener('pointerup', finishDrag);
+        node.removeEventListener('pointercancel', cancelDrag);
+        node.removeEventListener('lostpointercapture', cancelDrag);
+        if (press && node.hasPointerCapture(press.pointer)) node.releasePointerCapture(press.pointer);
+      }
+      chart.dispose();
+      chartHandle.current = null;
+    };
+  }, [visible, currency, variant, grid, intraday, markDailyGaps, missing, markers, first, last, setStamp, theme, canMeasure, measurementKey]);
+  useEffect(() => {
+    tooltipLocked.current = hasMeasurement;
+    const chart = chartHandle.current;
+    if (!chart) return;
+    if (hasMeasurement) chart.dispatchAction({type: 'hideTip'});
+    chart.setOption({tooltip: {show: !hasMeasurement}});
+  }, [hasMeasurement]);
 
   function changeZoom(action: 'in' | 'out' | 'left' | 'right' | 'reset') {
     if (!zoomEnabled) return;
@@ -126,11 +218,24 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     if (action === 'right') nextStart += Math.max(1, Math.floor(size / 2));
     nextStart = Math.min(Math.max(0, nextStart), count - nextSize);
     setStamp(undefined);
+    setMeasurement(undefined);
     setZoom(nextSize === count ? undefined : {key: zoomKey, start: nextStart, size: nextSize});
   }
 
   function zoomKeys(event: KeyboardEvent<HTMLDivElement>) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (canMeasure && event.key === 'Escape') {
+      setMeasurement(undefined);
+      return;
+    }
+    if (canMeasure && event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault();
+      const anchor = measured?.anchor ?? Math.max(0, index);
+      const next = (measured?.end ?? anchor) + (event.key === 'ArrowLeft' ? -1 : 1);
+      setMeasurement({key: measurementKey, anchor, end: Math.max(0, Math.min(visible.length - 1, next))});
+      return;
+    }
+    if (!zoomEnabled) return;
     const action = ({'+': 'in', '=': 'in', '-': 'out', ArrowLeft: 'left', ArrowRight: 'right', Home: 'reset'} as const)
       [event.key as '+' | '=' | '-' | 'ArrowLeft' | 'ArrowRight' | 'Home'];
     if (action) {
@@ -151,9 +256,31 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
       <p className="chart-selected-observation" role="status" aria-label="Observação selecionada">
         {chartDate(observation[0], intraday, true)} · <strong>{chartAmount(observation[1], currency)}</strong>
       </p>}
-    <div ref={ref} className="chart" role="img" aria-label={`Histórico em ${currency}, ${visible.length} observações`}
-      tabIndex={zoomEnabled ? 0 : undefined} onKeyDown={zoomEnabled ? zoomKeys : undefined}
-      aria-description={visible.length > 1 ? direction > 0 ? 'Sobe no período' : direction < 0 ? 'Desce no período' : 'Sem variação no período' : undefined}/>
+    <div className="chart-range-wrapper">
+      <div ref={ref} className={canMeasure ? 'chart chart-range-interactive' : 'chart'} role="img"
+        aria-label={`Histórico em ${currency}, ${visible.length} observações`}
+        tabIndex={zoomEnabled || canMeasure ? 0 : undefined} onKeyDown={zoomEnabled || canMeasure ? zoomKeys : undefined}
+        aria-keyshortcuts={canMeasure ? 'Shift+ArrowLeft Shift+ArrowRight Escape' : undefined}
+        aria-description={visible.length > 1 ? direction > 0 ? 'Sobe no período' : direction < 0 ? 'Desce no período' : 'Sem variação no período' : undefined}/>
+      {leftPoint && rightPoint && leftPoint[0] !== rightPoint[0] && <>
+        <div className="chart-range-overlay" aria-hidden="true" style={{inset: `${grid.top}px ${grid.right}px ${grid.bottom}px ${grid.left}px`}}>
+          <div style={{left: plotPercent(leftPoint[0]) + '%', right: 100 - plotPercent(rightPoint[0]) + '%'}}/>
+        </div>
+        <p className="chart-range-readout" role="status" aria-label="Intervalo selecionado">
+          <span><time dateTime={new Date(leftPoint[0]).toISOString()}>{chartDate(leftPoint[0], intraday, true)}</time>
+            {' a '}<time dateTime={new Date(rightPoint[0]).toISOString()}>{chartDate(rightPoint[0], intraday, true)}</time></span>
+          {change === undefined ? <span>{crossesGap ? 'Intervalo com dados em falta' : 'Rentabilidade indisponível'}</span> :
+            <strong className={change > 0 ? 'portfolio-gain' : change < 0 ? 'portfolio-loss' : undefined}>
+              {periodMetric === 'return' ? 'Rentabilidade estimada' : 'Variação do valor'}{' · '}
+              {chartAmount(change, currency, {signDisplay: 'exceptZero'})}
+            </strong>}
+        </p>
+      </>}
+    </div>
+    {canMeasure && <div className="chart-range-controls">
+      <small>Arrasta no gráfico para medir um intervalo.</small>
+      {measured && <button type="button" onClick={() => setMeasurement(undefined)}>Limpar intervalo</button>}
+    </div>}
     {!variant && zoomControls}
     {visible.length > 0 && <details className="chart-reader">
       <summary>Explorar pontos do gráfico</summary>

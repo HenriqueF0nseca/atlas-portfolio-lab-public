@@ -5,6 +5,14 @@ const number = new Intl.NumberFormat('pt-PT', {maximumFractionDigits: 2});
 const quantity = new Intl.NumberFormat('pt-PT', {maximumFractionDigits: 8});
 
 export type ChartDateSelection = {stamp?: number; onChange: (stamp?: number) => void};
+export type ChartPeriodMetric = 'return' | 'value';
+
+export function chartPeriodChange(first: number, last: number, metric: ChartPeriodMetric) {
+  if (!Number.isFinite(first) || !Number.isFinite(last)) return undefined;
+  if (metric === 'value') return last - first;
+  if (first <= -100 || last < -100) return undefined;
+  return ((100 + last) / (100 + first) - 1) * 100;
+}
 
 export function observationAtOrBefore<T>(rows: readonly T[], stamp: number, timeOf: (row: T) => number) {
   let start = 0;
@@ -35,7 +43,8 @@ export function chartDate(timestamp: number, intraday = false, withTime = false)
 }
 
 export function chartAmount(value: number | string, currency?: string, options?: Intl.NumberFormatOptions) {
-  const formatter = currency && currency !== '%' ? new Intl.NumberFormat('pt-PT', {style: 'currency', currency, ...options}) : number;
+  const formatter = currency && currency !== '%' ? new Intl.NumberFormat('pt-PT', {style: 'currency', currency, ...options}) :
+    options ? new Intl.NumberFormat('pt-PT', {maximumFractionDigits: 2, ...options}) : number;
   const format = formatter.format as (amount: number | string) => string;
   return format(value) + (currency === '%' ? '%' : '');
 }

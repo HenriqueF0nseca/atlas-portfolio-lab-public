@@ -188,8 +188,9 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
                 rows: periodFactors.filter(row => !missingDateSet.has(row.date)).map(row => ({date: row.date, value: Number(row.factor)})),
               }}/>
           </div>
-          {!comparing && (chartRows.length ? <Chart rows={chartRows} field="value" currency={mode === 'return' ? '%' : currency}
-            missingDates={missingDates} zoomable/> : <div className="chart-placeholder"><ViewState kind="empty"
+          {!comparing && (chartRows.length ? <Chart key={[queryKey, cutoff, mode].join(':')}
+            rows={chartRows} field="value" currency={mode === 'return' ? '%' : currency}
+            missingDates={missingDates} periodMetric={mode} zoomable/> : <div className="chart-placeholder"><ViewState kind="empty"
             title={mode === 'return' ? 'Sem dados suficientes para calcular a rentabilidade neste período.' :
               'Sem datas com cobertura suficiente para mostrar o valor.'}/></div>)}
           {!comparing && gaps.length > 0 && <details>

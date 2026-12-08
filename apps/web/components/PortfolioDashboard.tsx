@@ -21,7 +21,8 @@ import AccountSelect from './AccountSelect';
 import {observationAtOrBefore} from './chartPresentation';
 
 type HistoryRow = Record<string, string> & {
-  forward_filled?: boolean; source_dates?: string[]; fx?: {pair: string; date: string; rate: string; forward_filled: boolean};
+  forward_filled?: boolean; source_dates?: string[]; missing_sessions?: string[];
+  fx?: {pair: string; date: string; rate: string; forward_filled: boolean};
 };
 type History = {
   data: HistoryRow[];
@@ -218,9 +219,17 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
   const returnRows = useMemo(() => benchmarkStart ? history?.end_of_day_twr_series
     ?.filter(row => row.date >= benchmarkStart).map(row => ({date: row.date, value: Number(row.factor)})) : undefined, [history, benchmarkStart]);
   const baseline = returnRows?.[0]?.value;
-  const chartRows = useMemo(() => chartMode === 'value' ? rows : baseline && baseline > 0 ? returnRows!.map(row => ({
-    date: row.date, value: String((row.value / baseline - 1) * 100),
-  })) : [], [baseline, chartMode, returnRows, rows]);
+  const missingDates = useMemo(() => {
+    const factors = new Set(returnRows?.map(row => row.date));
+    return rows.filter(row => row.missing_sessions?.length || (chartMode === 'performance' && !factors.has(row.date))).map(row => row.date);
+  }, [returnRows, chartMode, rows]);
+  const chartRows = useMemo(() => {
+    const missing = new Set(missingDates);
+    const observations = chartMode === 'value' ? rows : baseline && baseline > 0 ? returnRows!.map(row => ({
+      date: row.date, value: String((row.value / baseline - 1) * 100),
+    })) : [];
+    return observations.filter(row => !missing.has(row.date));
+  }, [baseline, chartMode, missingDates, returnRows, rows]);
   const benchmarkPortfolio = useMemo(() => !privateView && returnRows?.length ? {
     label: 'Carteira (' + currency + ')', rows: returnRows, dividends: 'Exclui caixa e dividendos',
   } : undefined, [currency, privateView, returnRows]);
@@ -367,7 +376,8 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
         historyError ? <ViewState kind="error" title="Avaliação indisponível"><p>{historyError}</p>
           <button type="button" onClick={reload}>Tentar novamente</button></ViewState> : !history ? <ViewState kind="loading" title="A obter avaliação…"/> : privateView ? <ViewState kind="empty" title="Histórico oculto."/> :
         chartRows.length ? <Chart key={[account, currency, period, chartMode].join(':')}
-          rows={chartRows} field="value" currency={chartMode === 'value' ? currency : '%'} variant="portfolio" selection={dateSelection} zoomable/> :
+          rows={chartRows} field="value" currency={chartMode === 'value' ? currency : '%'} variant="portfolio"
+          selection={dateSelection} missingDates={missingDates} periodMetric={chartMode === 'value' ? 'value' : 'return'} zoomable/> :
           <ViewState kind="empty" title={chartMode === 'value' ? 'Sem avaliações no período.' : 'Sem série de desempenho no período.'}/>}
       </div>}
       {history && <p className="muted portfolio-source">
