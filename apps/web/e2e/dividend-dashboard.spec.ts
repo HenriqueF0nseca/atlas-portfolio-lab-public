@@ -48,6 +48,9 @@ test('dividends open on monthly bars and a timeline, and keep net receipts separ
   await expect(timeline.getByText('FUND.TEST')).toBeVisible();
   await page.screenshot({path: test.info().outputPath('dividendos-escuro.png'), fullPage: true, style: 'nextjs-portal {display:none}'});
   await chart.getByRole('button', {name: /maio/i}).click();
+  const monthTotals = dashboard.getByRole('region', {name: 'Totais por ativo no mês selecionado'});
+  await expect(monthTotals).toContainText(/OTHER\.US.*Recebido líquido.*9,00/);
+  await expect(monthTotals).not.toContainText('FUND.TEST');
   await expect(timeline.getByText('FUND.TEST')).toHaveCount(0);
   await expect(timeline.getByText('OTHER.US')).toBeVisible();
   await page.goBack();

@@ -12,6 +12,7 @@ type Payment = {id: string; instrument_id: string; payment_date: string; receive
 type Announcement = {instrument: string; ex_date: string; payment_date: string | null; event_key?: string;
   amount: string | null; currency: string | null; quantity?: string};
 type Projection = {scheduled?: Announcement[]; stale?: boolean; calendar_unavailable?: string[];
+  totals?: Record<string, string>;
   metrics?: {yields: DividendYieldRow[]; growth: {inception?: string | null}}};
 type Event = {key: string; id: string; date: string; exDate?: string | null; href: string; announced: boolean;
   amount: string | null; unit: string | null; quantity?: string};
@@ -160,6 +161,17 @@ export default function DividendDashboard({account, currency, hidden, requestedP
   const titleFor = (key: string) => key.length === 4 ? key : dividendMonthName(Number(key.slice(0, 4)), Number(key.slice(5)) - 1) + ' de ' + key.slice(0, 4);
   const tooltipBucket = hidden || future ? undefined : buckets.find(bucket => bucket.key === tooltip?.key);
   const tooltipReceipts = tooltipBucket?.segments.filter(segment => !segment.announced) ?? [];
+  const activeBucket = buckets.find(bucket => bucket.key === activeMonth);
+  const selectedAssets = new Map<string, {paid?: string; announced?: string; pending?: boolean}>();
+  for (const segment of activeBucket?.segments ?? []) {
+    const amounts = selectedAssets.get(segment.id) ?? {};
+    selectedAssets.set(segment.id, {...amounts, [segment.announced ? 'announced' : 'paid']: segment.amount});
+  }
+  for (const event of activeBucket?.events ?? []) {
+    if (event.announced && event.amount == null) {
+      selectedAssets.set(event.id, {...selectedAssets.get(event.id), pending: true});
+    }
+  }
   function showTooltip(key: string, target: HTMLButtonElement) {
     if (hidden || future) return;
     const chart = target.closest('.dividend-dashboard-chart')?.getBoundingClientRect();
@@ -243,6 +255,21 @@ export default function DividendDashboard({account, currency, hidden, requestedP
           {tooltipReceipts.map(row => <li key={row.id}><span>{names[row.id] ?? row.id}</span><b>{money(row.amount)}</b></li>)}
         </ul> : <span>{paid?.data ? 'Sem pagamentos recebidos' : 'Pagamentos indisponíveis'}</span>}
       </div>}
+      {activeBucket && !hidden && <section className="dividend-month-breakdown" aria-label="Totais por ativo no mês selecionado">
+        <h3>{titleFor(activeBucket.key)}</h3>
+        {selectedAssets.size ? <ul>{[...selectedAssets].map(([id, amounts]) => <li key={id}>
+          <strong>{names[id] ?? id}</strong>
+          <div>
+            {amounts.paid !== undefined && <span>Recebido líquido <b>{money(amounts.paid)}</b></span>}
+            {amounts.announced !== undefined && <span>Anunciado bruto <b>{money(amounts.announced)}</b></span>}
+            {amounts.pending && <span>Anúncio com montante por confirmar</span>}
+          </div>
+        </li>)}</ul> : <p>{!paid || !projection ? 'A obter pagamentos…' : loadError ?
+          'Dados de pagamentos indisponíveis.' : 'Sem pagamentos registados ou anunciados neste mês.'}</p>}
+      </section>}
+      {future && projection?.data?.totals?.[unit] != null && !hidden && <p className="muted">
+        Estimativa anual baseada no histórico · <strong>{money(projection.data.totals[unit])}</strong>
+      </p>}
     </div>
     <details className="dividend-advanced-views"><summary>Mais vistas</summary>{advancedViews}</details>
     <section className="dividend-timeline" aria-label="Pagamentos de dividendos">

@@ -415,6 +415,12 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .dividend-dashboard-periods button {background:var(--panel);color:var(--text);border-color:var(--border)}
 .dividend-dashboard-periods button[aria-pressed="true"] {background:var(--accent-surface);color:var(--accent);border-color:var(--accent)}
 .dividend-dashboard-chart {position:relative;margin-block:14px 20px}
+.dividend-month-breakdown {margin-top:12px;padding:12px 0;border-block:1px solid var(--border)}
+.dividend-month-breakdown h3,.dividend-month-breakdown p {margin:0}
+.dividend-month-breakdown ul {margin:4px 0 0;padding:0;list-style:none}
+.dividend-month-breakdown li {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:4px 12px;padding:8px 0}
+.dividend-month-breakdown li + li {border-top:1px solid var(--border)}
+.dividend-month-breakdown li div {display:flex;flex-wrap:wrap;gap:3px 14px;color:var(--text-muted)}
 .dividend-bar-tooltip {--tooltip-width:min(270px,100%);position:absolute;z-index:2;pointer-events:none;width:var(--tooltip-width);
   left:clamp(0px,calc(var(--tooltip-x) - var(--tooltip-width) / 2),calc(100% - var(--tooltip-width)));
   padding:10px 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--panel);box-shadow:var(--floating-shadow);
