@@ -6,7 +6,7 @@ test('portfolio chart period and view survive history, reload and currency chang
   await page.route('**/api/v1/portfolios', route => route.fulfill({json: []}));
   await page.route('**/api/v1/portfolios/aggregated/positions', route => route.fulfill({json: {}}));
   await page.route('**/api/v1/portfolios/aggregated/history?*', route => route.fulfill({json: {
-    source: 'TEST ONLY', data: [
+    source: 'TEST ONLY', open_position_gain: '10.05', data: [
       {date: '2026-02-27', value: '120'},
       {date: '2026-02-28', value: '125'},
       {date: '2026-03-31', value: '150'},
@@ -18,6 +18,9 @@ test('portfolio chart period and view survive history, reload and currency chang
   await expect(month).toHaveAttribute('aria-pressed', 'true');
   await expect(value).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('img', {name: 'Histórico em USD, 2 observações'})).toBeVisible();
+  const purchaseGain = page.locator('.portfolio-period-change');
+  await expect(purchaseGain).toContainText('Valorização desde a compra');
+  await expect(purchaseGain).toContainText(/\+10,05/);
   const coverage = page.getByLabel('Cobertura do gráfico');
   await expect(coverage).toContainText('Valor diário · USD · 28/02/2026 a 31/03/2026');
   const observation = page.locator('input[aria-label="Observação do gráfico"]');
@@ -40,6 +43,7 @@ test('portfolio chart period and view survive history, reload and currency chang
   await expect(month).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', {name: 'Máximo', exact: true}).click();
   await expect(page.getByRole('img', {name: 'Histórico em EUR, 3 observações'})).toBeVisible();
+  await expect(purchaseGain).toContainText(/\+10,05/);
   await expect(coverage).toContainText('Valor diário · EUR · 27/02/2026 a 31/03/2026');
   await page.goBack();
   await expect(month).toHaveAttribute('aria-pressed', 'true');

@@ -18,7 +18,7 @@ import {portfolioPeriods, portfolioRangeStart} from './portfolioRange';
 import {usePageQuery} from './usePageQuery';
 import ViewState from './ViewState';
 import AccountSelect from './AccountSelect';
-import {observationAtOrBefore} from './chartPresentation';
+import {chartAmount, observationAtOrBefore} from './chartPresentation';
 
 type HistoryRow = Record<string, string> & {
   forward_filled?: boolean; source_dates?: string[]; missing_sessions?: string[];
@@ -32,6 +32,7 @@ type History = {
   warning?: string;
   positions?: Record<string, string>;
   position_valuations?: Record<string, PositionValuation>;
+  open_position_gain?: string | null;
   end_of_day_twr?: string | null;
   end_of_day_twr_series?: {date: string; factor: string}[];
 };
@@ -248,9 +249,8 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
     rows[observationAtOrBefore(rows, observationStamp, row => Date.parse(row.date))] : undefined;
   const headlineValue = selectedValue ?? latest;
   const dateSelection = {stamp: observationStamp, onChange: selectObservation};
-  const total = Number(latest?.value);
-  const previous = rows[0];
-  const change = latest && previous && rows.length > 1 ? total - Number(previous.value) : undefined;
+  const purchaseGain = history?.open_position_gain;
+  const gainDirection = Number(purchaseGain);
 
   function selectCurrency(value: string) {
     if (value === currency) return;
@@ -327,11 +327,13 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
             {coverageDate.format(Date.parse(selectedValue.date))}</time></>}</h2>
           <p className="portfolio-value">{privateView ? '••••' : headlineValue ? money(headlineValue.value, currency) : '—'}</p>
           <div className="portfolio-period-change">
-            <span title="A variação do valor inclui o efeito de compras e vendas.">Variação do valor · {period}</span>
-            <strong className={!privateView && change !== undefined && change !== 0 ?
-              change < 0 ? 'portfolio-loss' : 'portfolio-gain' : undefined}>
-              {privateView ? '••••' : change === undefined ? '—' :
-                (change > 0 ? '+' : '') + money(String(change), currency)}
+            <span title="Diferença entre a última avaliação e o custo de compra das posições abertas, ao câmbio dessa avaliação.">
+              Valorização desde a compra
+            </span>
+            <strong className={!privateView && purchaseGain != null && gainDirection !== 0 ?
+              gainDirection < 0 ? 'portfolio-loss' : 'portfolio-gain' : undefined}>
+              {privateView ? '••••' : purchaseGain == null ? '—' :
+                chartAmount(purchaseGain, currency, {signDisplay: 'exceptZero'})}
             </strong>
           </div>
         </div>

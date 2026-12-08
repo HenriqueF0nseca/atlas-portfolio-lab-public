@@ -1468,6 +1468,7 @@ def test_gbp_valuation_joins_reference_rates_on_the_same_day(monkeypatch):
     assert 'BCE' in result['source']
     assert [Decimal(row['value']) for row in result['data']] == [Decimal('160'), Decimal('176')]
     assert result['data'][1]['fx'] == {'pair': 'USDGBP', 'date': '2026-07-13', 'rate': '0.64', 'forward_filled': True}
+    assert Decimal(result['open_position_gain']) == Decimal('32.9792')
     benchmark = client.get('/api/v1/instruments/AMD.US/benchmark' + request)
     assert benchmark.status_code == 200, benchmark.text
     assert benchmark.json()['missing_fx'] == ['2026-07-14']
@@ -1494,6 +1495,7 @@ def test_real_db_history_with_mocked_provider(monkeypatch):
     assert Decimal(rows[0]['value'])==Decimal('200')
     assert rows[1]['forward_filled']
     assert result.json()['position_valuations']['AMD.US']['price_date'] == '2026-01-02'
+    assert Decimal(result.json()['open_position_gain']).quantize(Decimal('0.01')) == Decimal('13.78')
     assert len(result.json()['valuation_components']) == 2
     capabilities = client.get('/api/v1/instruments/AMD.US/data-capabilities').json()['providers'][0]['categories']
     assert capabilities['eod']['status'] == capabilities['fx']['status'] == 'observed'
