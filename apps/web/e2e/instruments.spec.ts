@@ -1,5 +1,27 @@
 import {expect, test} from '@playwright/test';
 
+test('sampled quotes refresh after one minute and keep the last observations on failure', async ({page}) => {
+  const path = '**/api/v1/instruments/SAMPLED.US';
+  let requests = 0;
+  await page.clock.install();
+  await page.route(path, route => route.fulfill({json: {id: 'SAMPLED.US', name: 'Ativo fictício', currency: 'USD'}}));
+  await page.route(path + '/quote', route => route.fulfill({json: {data: []}}));
+  await page.route('**/api/v1/watchlist', route => route.fulfill({json: []}));
+  await page.route(path + '/intraday', route => {
+    requests++;
+    return requests === 1 ? route.fulfill({json: {sampled: true, source: 'FIXTURE', currency: 'USD',
+      data: [{date: '2026-01-02T15:00:00Z', close: '100'}, {date: '2026-01-02T15:01:00Z', close: '101'}]}}) :
+      route.fulfill({status: 503, json: {detail: 'Fornecedor indisponível'}});
+  });
+  await page.goto('/instruments/SAMPLED.US?view=intraday');
+  const chart = page.getByRole('img', {name: 'Histórico em USD, 2 observações'});
+  await expect(chart).toBeVisible();
+  await page.clock.fastForward(61_000);
+  await expect(page.getByText('Atualização indisponível. A mostrar as últimas observações disponíveis.')).toBeVisible();
+  await expect(chart).toBeVisible();
+  expect(requests).toBe(2);
+});
+
 test('price ranges show the observed sessions and original currency even on an adjusted chart', async ({page}) => {
   const path = '**/api/v1/instruments/RANGE.US';
   await page.route(path, route => route.fulfill({json: {
@@ -14,7 +36,8 @@ test('price ranges show the observed sessions and original currency even on an a
     },
   }}));
   await page.route(path + '/quote', route => route.fulfill({json: {
-    currency: 'USD', source: 'TEST ONLY', delay: 'Fecho', data: [{price: '120', as_of: '2026-02-02T21:00:00Z'}],
+    currency: 'USD', source: 'TEST ONLY', delay: 'Fecho', session: {status: 'closed', quote_state: 'at_close'},
+    data: [{price: '120', as_of: '2026-02-02T21:00:00Z'}],
   }}));
   await page.route('**/api/v1/watchlist', route => route.fulfill({json: []}));
   await page.goto('/instruments/RANGE.US');
@@ -23,6 +46,7 @@ test('price ranges show the observed sessions and original currency even on an a
   await expect(page.getByRole('img', {name: 'Histórico em USD, 2 observações'})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Dados do ativo'})).toBeInViewport();
   await expect(page.getByRole('region', {name: 'Última cotação'}).getByText(/120,00/)).toBeVisible();
+  await expect(page.getByRole('region', {name: 'Última cotação'}).getByText(/TEST ONLY.*Fecho/)).toBeVisible();
   await page.screenshot({path: test.info().outputPath('grafico-ativo.png'), style: 'nextjs-portal {display:none}'});
   await page.getByText('Opções do gráfico e dados de fecho', {exact: true}).click();
   const ranges = page.getByRole('region', {name: 'Amplitude de preço'});

@@ -23,26 +23,32 @@ export default function IntradayChart({id}: {id: string}) {
   const [state, setState] = useState<{id: string; result?: Intraday; error?: string}>();
   const [range, setRange] = useState<'1D' | '1W'>('1D');
   useEffect(() => {
-    let active = true;
+    const request = new AbortController();
     let pending = false;
+    let timer: number | undefined;
     async function update() {
       if (pending || document.hidden) return;
       pending = true;
+      clearTimeout(timer);
+      let delay = 300000;
       try {
-        const result = await api('instruments/' + encodeURIComponent(id) + '/intraday');
-        if (active) setState({id, result});
+        const result: Intraday = await api('instruments/' + encodeURIComponent(id) + '/intraday', {signal: request.signal});
+        if (result.sampled) delay = 60000;
+        if (!request.signal.aborted) setState({id, result});
       } catch (error) {
-        if (active) setState({id, error: (error as Error).message});
+        if (!request.signal.aborted) setState(previous => ({
+          id, result: previous?.id === id ? previous.result : undefined, error: (error as Error).message,
+        }));
       } finally {
         pending = false;
+        if (!request.signal.aborted && !document.hidden) timer = window.setTimeout(update, delay);
       }
     }
     void update();
-    const timer = window.setInterval(update, 300000);
     document.addEventListener('visibilitychange', update);
     return () => {
-      active = false;
-      clearInterval(timer);
+      request.abort();
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
     };
   }, [id]);
@@ -72,6 +78,7 @@ export default function IntradayChart({id}: {id: string}) {
       <div className="chart-placeholder">{current?.error ? <ViewState kind="error" title="Intradiário indisponível"><p>{current.error}</p></ViewState> :
         result ? <ViewState kind="empty" title="Sem observações intradiárias disponíveis nos últimos sete dias."/> :
           <ViewState kind="loading" title="A obter histórico intradiário…"/>}</div>}
+    {rows.length > 0 && current?.error && <p role="status">Atualização indisponível. A mostrar as últimas observações disponíveis.</p>}
     {Boolean(result?.routing?.length) && <details className="intraday-source asset-technical">
       <summary>Como foi escolhida a fonte</summary>
       <ul>{result?.routing?.map(reason => <li key={reason}>{reason}</li>)}</ul>

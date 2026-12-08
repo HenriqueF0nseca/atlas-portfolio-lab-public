@@ -24,6 +24,11 @@ export const quoteSessionLabels: Record<string, string> = {
   holiday: 'Feriado da bolsa',
   weekend: 'Fim de semana',
 };
+function quoteKind(session: Quote['session']) {
+  if (session?.quote_state === 'at_close') return 'Fecho';
+  if (session?.quote_state === 'delayed') return 'Com atraso';
+  if (session?.status === 'open') return 'Intradiária';
+}
 
 export function QuoteSummary({observation, className}: {observation?: QuoteObservation; className?: string}) {
   const quote = observation?.quote;
@@ -32,9 +37,11 @@ export function QuoteSummary({observation, className}: {observation?: QuoteObser
     {observation?.failed ? 'Cotação indisponível' : 'A obter cotação…'}
   </small>;
   const lag = quoteObservationLag(last.as_of, quote.fetched_at, quote.session?.status);
+  const kind = quoteKind(quote.session);
   return <small className={className}>
     Última cotação · {chartAmount(last.price, quote.currency)} por unidade<br/>
     <time dateTime={last.as_of}>{chartDate(Date.parse(last.as_of), true, true)}</time> · {quote.source}
+    {kind && ' · ' + kind}
     {quote.session?.calendar && ' · ' + quote.session.calendar}
     {lag && <><br/>{lag}</>}
     {(observation.failed || quote.stale) && ' · Sem atualização'}
@@ -76,6 +83,7 @@ export default function LiveQuote({id, compact = false}: {id: string; compact?: 
   const quote = current?.quote;
   const observation = quote?.data[0];
   const session = quote?.session;
+  const kind = quoteKind(session);
   const sessionLabel = session && quoteSessionLabels[session.status];
   const lag = observation && quoteObservationLag(observation.as_of, quote?.fetched_at, session?.status);
   const timing = observation && <dl className="quote-timestamps">
@@ -95,8 +103,7 @@ export default function LiveQuote({id, compact = false}: {id: string; compact?: 
         <p className="muted">{quote.source}{compact && <> · <time dateTime={observation.as_of}>
           {chartDate(Date.parse(observation.as_of), true, true)}</time></>}
           {quote.stale && ' · Cache desatualizada'}
-          {compact && session?.quote_state === 'at_close' && ' · Fecho'}
-          {compact && session?.quote_state === 'delayed' && ' · Com atraso'}
+          {kind && ' · ' + kind}
           {!compact && ' · Hora de Lisboa'}</p>
         {compact ? <details className="asset-technical"><summary>Detalhes da cotação</summary>
           {timing}{sessionDetails}
