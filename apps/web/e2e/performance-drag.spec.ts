@@ -1,5 +1,7 @@
 import {expect, test} from '@playwright/test';
 
+test.use({hasTouch: true});
+
 test('dragging keeps the starting observation as the base in both directions', async ({page}) => {
   const rows = [
     {date: '2026-01-02', value: '100'}, {date: '2026-01-03', value: '120'},
@@ -50,6 +52,14 @@ test('dragging keeps the starting observation as the base in both directions', a
     await expect(result).toContainText(/-8,33\s*%/);
     await page.getByRole('button', {name: 'Limpar intervalo'}).click();
     await expect(result).toHaveCount(0);
+    await page.getByRole('button', {name: 'Selecionar dois pontos'}).tap();
+    await chart.scrollIntoViewIfNeeded();
+    const touchBounds = (await chart.boundingBox())!;
+    const touchX = (fraction: number) => touchBounds.x + left + width * fraction;
+    await page.touchscreen.tap(touchX(0.98), touchBounds.y + touchBounds.height / 2);
+    await expect(page.getByText('Toca no ponto final.')).toBeVisible();
+    await page.touchscreen.tap(touchX(1 / 3), touchBounds.y + touchBounds.height / 2);
+    await expect(result).toContainText(/-16,67\s*%/);
   }
 });
 

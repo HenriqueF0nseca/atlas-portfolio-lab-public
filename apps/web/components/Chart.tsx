@@ -49,6 +49,9 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
   const grid = chartGrids[variant ?? 'standard'];
   const measurementKey = [zoomKey, start, size, currency, periodMetric].join(':');
   const [measurement, setMeasurement] = useState<{key: string; anchor: number; end: number}>();
+  const [tapModeKey, setTapModeKey] = useState<string>();
+  const tapAnchor = useRef<number | undefined>(undefined);
+  const tapMode = canMeasure && tapModeKey === measurementKey;
   const measured = canMeasure && measurement?.key === measurementKey ? measurement : undefined;
   const hasMeasurement = Boolean(measured);
   const anchorPoint = measured && visible[measured.anchor];
@@ -166,7 +169,19 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     function finishDrag(event: PointerEvent) {
       if (!press || event.pointerId !== press.pointer) return;
       moveDrag(event);
-      if (!press.dragged) {
+      if (tapMode && press.dragged) {
+        setTapModeKey(undefined);
+      } else if (tapMode) {
+        const anchor = tapAnchor.current;
+        const end = press.anchor;
+        if (anchor === undefined) {
+          tapAnchor.current = end;
+          setMeasurement({key: measurementKey, anchor: end, end});
+        } else {
+          setMeasurement({key: measurementKey, anchor, end});
+          setTapModeKey(undefined);
+        }
+      } else if (!press.dragged) {
         setMeasurement(undefined);
         setStamp(visible[press.anchor][0]);
       }
@@ -199,7 +214,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
       chart.dispose();
       chartHandle.current = null;
     };
-  }, [visible, currency, variant, grid, intraday, markDailyGaps, missing, markers, first, last, setStamp, theme, canMeasure, measurementKey]);
+  }, [visible, currency, variant, grid, intraday, markDailyGaps, missing, markers, first, last, setStamp, theme, canMeasure, measurementKey, tapMode]);
   useEffect(() => {
     tooltipLocked.current = hasMeasurement;
     const chart = chartHandle.current;
@@ -222,6 +237,7 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     nextStart = Math.min(Math.max(0, nextStart), count - nextSize);
     setStamp(undefined);
     setMeasurement(undefined);
+    setTapModeKey(undefined);
     setZoom(nextSize === count ? undefined : {key: zoomKey, start: nextStart, size: nextSize});
   }
 
@@ -229,10 +245,12 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (canMeasure && event.key === 'Escape') {
       setMeasurement(undefined);
+      setTapModeKey(undefined);
       return;
     }
     if (canMeasure && event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
+      setTapModeKey(undefined);
       const anchor = measured?.anchor ?? Math.max(0, index);
       const next = (measured?.end ?? anchor) + (event.key === 'ArrowLeft' ? -1 : 1);
       setMeasurement({key: measurementKey, anchor, end: Math.max(0, Math.min(visible.length - 1, next))});
@@ -265,10 +283,11 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
         tabIndex={zoomEnabled || canMeasure ? 0 : undefined} onKeyDown={zoomEnabled || canMeasure ? zoomKeys : undefined}
         aria-keyshortcuts={canMeasure ? 'Shift+ArrowLeft Shift+ArrowRight Escape' : undefined}
         aria-description={visible.length > 1 ? direction > 0 ? 'Sobe no período' : direction < 0 ? 'Desce no período' : 'Sem variação no período' : undefined}/>
-      {anchorPoint && targetPoint && selectionBounds && selectionBounds[0] !== selectionBounds[1] && <>
+      {anchorPoint && targetPoint && selectionBounds && !tapMode && <>
+        {selectionBounds[0] !== selectionBounds[1] &&
         <div className="chart-range-overlay" aria-hidden="true" style={{inset: `${grid.top}px ${grid.right}px ${grid.bottom}px ${grid.left}px`}}>
           <div style={{left: plotPercent(selectionBounds[0]) + '%', right: 100 - plotPercent(selectionBounds[1]) + '%'}}/>
-        </div>
+        </div>}
         <p className="chart-range-readout" role="status" aria-label="Intervalo selecionado">
           <span><time dateTime={new Date(anchorPoint[0]).toISOString()}>{chartDate(anchorPoint[0], intraday, true)}</time>
             {' → '}<time dateTime={new Date(targetPoint[0]).toISOString()}>{chartDate(targetPoint[0], intraday, true)}</time></span>
@@ -281,8 +300,14 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
       </>}
     </div>
     {canMeasure && <div className="chart-range-controls">
-      <small>Arrasta no gráfico para medir um intervalo.</small>
-      {measured && <button type="button" onClick={() => setMeasurement(undefined)}>Limpar intervalo</button>}
+      <small role={tapMode ? 'status' : undefined}>{tapMode ? measured
+        ? 'Toca no ponto final.' : 'Toca no ponto inicial.' : 'Arrasta no gráfico para medir um intervalo.'}</small>
+      <button type="button" aria-pressed={tapMode} onClick={() => {
+        tapAnchor.current = undefined;
+        setMeasurement(undefined);
+        setTapModeKey(tapMode ? undefined : measurementKey);
+      }}>{tapMode ? 'Cancelar seleção' : 'Selecionar dois pontos'}</button>
+      {measured && !tapMode && <button type="button" onClick={() => setMeasurement(undefined)}>Limpar intervalo</button>}
     </div>}
     {!variant && zoomControls}
     {visible.length > 0 && <details className="chart-reader">
