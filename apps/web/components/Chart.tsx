@@ -51,14 +51,17 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
   const [measurement, setMeasurement] = useState<{key: string; anchor: number; end: number}>();
   const measured = canMeasure && measurement?.key === measurementKey ? measurement : undefined;
   const hasMeasurement = Boolean(measured);
-  const leftPoint = measured && visible[Math.min(measured.anchor, measured.end)];
-  const rightPoint = measured && visible[Math.max(measured.anchor, measured.end)];
+  const anchorPoint = measured && visible[measured.anchor];
+  const targetPoint = measured && visible[measured.end];
+  const selectionBounds = anchorPoint && targetPoint ? [
+    Math.min(anchorPoint[0], targetPoint[0]), Math.max(anchorPoint[0], targetPoint[0]),
+  ] : undefined;
   const missing = useMemo(() => (missingDates ?? []).map(day => Date.parse(day))
     .filter(stamp => Number.isFinite(stamp) && (!range || (first !== undefined && last !== undefined &&
       stamp >= first && stamp <= last))), [missingDates, first, last, range]);
-  const crossesGap = leftPoint && rightPoint && missing.some(stamp => stamp > leftPoint[0] && stamp < rightPoint[0]);
-  const change = leftPoint && rightPoint && periodMetric && !crossesGap
-    ? chartPeriodChange(leftPoint[1], rightPoint[1], periodMetric) : undefined;
+  const crossesGap = selectionBounds && missing.some(stamp => stamp > selectionBounds[0] && stamp < selectionBounds[1]);
+  const change = anchorPoint && targetPoint && periodMetric && !crossesGap
+    ? chartPeriodChange(anchorPoint[1], targetPoint[1], periodMetric) : undefined;
   const domainStart = missing.reduce((edge, stamp) => Math.min(edge, stamp), first ?? 0);
   const domainEnd = missing.reduce((edge, stamp) => Math.max(edge, stamp), last ?? 0);
   const plotPercent = (stamp: number) => (stamp - domainStart) / (domainEnd - domainStart) * 100;
@@ -262,13 +265,13 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
         tabIndex={zoomEnabled || canMeasure ? 0 : undefined} onKeyDown={zoomEnabled || canMeasure ? zoomKeys : undefined}
         aria-keyshortcuts={canMeasure ? 'Shift+ArrowLeft Shift+ArrowRight Escape' : undefined}
         aria-description={visible.length > 1 ? direction > 0 ? 'Sobe no período' : direction < 0 ? 'Desce no período' : 'Sem variação no período' : undefined}/>
-      {leftPoint && rightPoint && leftPoint[0] !== rightPoint[0] && <>
+      {anchorPoint && targetPoint && selectionBounds && selectionBounds[0] !== selectionBounds[1] && <>
         <div className="chart-range-overlay" aria-hidden="true" style={{inset: `${grid.top}px ${grid.right}px ${grid.bottom}px ${grid.left}px`}}>
-          <div style={{left: plotPercent(leftPoint[0]) + '%', right: 100 - plotPercent(rightPoint[0]) + '%'}}/>
+          <div style={{left: plotPercent(selectionBounds[0]) + '%', right: 100 - plotPercent(selectionBounds[1]) + '%'}}/>
         </div>
         <p className="chart-range-readout" role="status" aria-label="Intervalo selecionado">
-          <span><time dateTime={new Date(leftPoint[0]).toISOString()}>{chartDate(leftPoint[0], intraday, true)}</time>
-            {' a '}<time dateTime={new Date(rightPoint[0]).toISOString()}>{chartDate(rightPoint[0], intraday, true)}</time></span>
+          <span><time dateTime={new Date(anchorPoint[0]).toISOString()}>{chartDate(anchorPoint[0], intraday, true)}</time>
+            {' → '}<time dateTime={new Date(targetPoint[0]).toISOString()}>{chartDate(targetPoint[0], intraday, true)}</time></span>
           {change === undefined ? <span>{crossesGap ? 'Intervalo com dados em falta' : 'Rentabilidade indisponível'}</span> :
             <strong className={change > 0 ? 'portfolio-gain' : change < 0 ? 'portfolio-loss' : undefined}>
               {periodMetric === 'return' ? 'Rentabilidade estimada' : 'Variação do valor'}{' · '}

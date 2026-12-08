@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 
-test('dragging either direction shows the return between the observed dates while the pointer is down', async ({page}) => {
+test('dragging keeps the starting observation as the base in both directions', async ({page}) => {
   const rows = [
     {date: '2026-01-02', value: '100'}, {date: '2026-01-03', value: '120'},
     {date: '2026-01-04', value: '132'}, {date: '2026-01-05', value: '144'},
@@ -36,13 +36,18 @@ test('dragging either direction shows the return between the observed dates whil
     await page.screenshot({path: test.info().outputPath(compact ? 'intervalo-carteira.png' : 'intervalo-desempenho.png')});
     await page.mouse.move(point(0.98), y);
     await page.mouse.down();
+    await page.mouse.move(point(2 / 3), y, {steps: 4});
+    await expect(result).toContainText(/-8,33\s*%/);
     await page.mouse.move(point(1 / 3), y, {steps: 4});
+    await expect(result).toContainText(/-16,67\s*%/);
+    await expect(result.locator('time').first()).toHaveAttribute('datetime', /^2026-01-05/);
+    await expect(result.locator('time').last()).toHaveAttribute('datetime', /^2026-01-03/);
     await page.mouse.up();
-    await expect(result).toContainText(/\+20\s*%/);
+    await expect(result).toContainText(/-16,67\s*%/);
     await chart.press('Escape');
     await expect(result).toHaveCount(0);
     await chart.press('Shift+ArrowLeft');
-    await expect(result).toContainText(/\+9,09\s*%/);
+    await expect(result).toContainText(/-8,33\s*%/);
     await page.getByRole('button', {name: 'Limpar intervalo'}).click();
     await expect(result).toHaveCount(0);
   }
@@ -62,7 +67,7 @@ test('range measurement identifies known gaps and reports value changes with a c
   const chart = page.getByRole('img', {name: 'Histórico em USD, 3 observações'});
   const result = page.getByRole('status', {name: 'Intervalo selecionado'});
   await chart.press('Shift+ArrowLeft');
-  await expect(result).toContainText(/Variação do valor.*\+24,00/);
+  await expect(result).toContainText(/Variação do valor.*-24,00/);
   await chart.press('Shift+ArrowLeft');
   await expect(result).toContainText('Intervalo com dados em falta');
   await expect(result).not.toContainText('44,00');
