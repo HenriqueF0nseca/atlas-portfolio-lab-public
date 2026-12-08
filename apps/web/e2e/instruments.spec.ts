@@ -1,5 +1,33 @@
 import {expect, test} from '@playwright/test';
 
+test('a provider outage offers a shorter query and labels cached closes', async ({page}) => {
+  const path = '**/api/v1/instruments/MCD.US';
+  await page.clock.setFixedTime(new Date('2026-12-08T12:00:00Z'));
+  await page.route(path, route => route.fulfill({json: {id: 'MCD.US', name: 'McDonald’s Corporation', currency: 'USD'}}));
+  await page.route(path + '/quote', route => route.fulfill({json: {data: []}}));
+  await page.route('**/api/v1/watchlist', route => route.fulfill({json: []}));
+  await page.route(path + '/prices*', route => {
+    const url = new URL(route.request().url());
+    if (!url.search) return route.fulfill({status: 503,
+      json: {detail: 'O fornecedor está temporariamente indisponível.', code: 'unavailable'}});
+    expect(url.searchParams.get('start')).toBe('2026-11-08');
+    expect(url.searchParams.get('end')).toBe('2026-12-08');
+    return route.fulfill({json: {
+      source: 'FIXTURE', stale: true, warning: 'A mostrar os fechos já guardados.',
+      coverage: {first: '2026-12-03', last: '2026-12-04', requested_start: '2026-11-08', partial: true, gaps: []},
+      data: [{date: '2026-12-03', close: '100'}, {date: '2026-12-04', close: '103'}],
+    }});
+  });
+  await page.goto('/instruments/MCD.US');
+  const historyAlert = page.locator('.instrument-history').getByRole('alert');
+  await expect(historyAlert).toContainText('Histórico indisponível');
+  await page.getByRole('button', {name: 'Consultar o último mês'}).click();
+  await expect(page.getByRole('img', {name: 'Histórico em USD, 2 observações'})).toBeVisible();
+  await expect(page.getByText('Histórico parcial', {exact: true})).toBeVisible();
+  await expect(page.getByText('nas observações disponíveis')).toBeVisible();
+  await expect(historyAlert).toHaveCount(0);
+});
+
 test('sampled quotes refresh after one minute and keep the last observations on failure', async ({page}) => {
   const path = '**/api/v1/instruments/SAMPLED.US';
   let requests = 0;

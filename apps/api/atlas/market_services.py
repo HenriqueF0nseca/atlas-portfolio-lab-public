@@ -3,13 +3,13 @@ from decimal import Decimal
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from typing import Literal
-from .db import EtfSnapshot, Instrument, MarketCloseCoverage, QuoteObservation
+from .db import Cache, EtfSnapshot, Instrument, MarketCloseCoverage, QuoteObservation
 from .ecb_fx import SOURCE as ECB_SOURCE, reference_rates
 from .engine import FxLookup, IncompleteData
 from .ledger_queries import listing_history
 from .market_prices import daily_bar
 from .market_sessions import market_session, missing_sessions
-from .provider import EODHD, ProviderAccessError, ProviderDataError, ProviderError, cached
+from .provider import EODHD, ProviderAccessError, ProviderDataError, ProviderError, cached, provider_error_code
 from .twelve_data import TwelveData
 
 
@@ -33,32 +33,65 @@ def archive_etf_profile(db, symbol, result):
     return stamp.date().isoformat()
 
 
-async def get_prices(db, symbol, start, end, *, commit=True):
+def validated_closes(data, currency):
+    try:
+        rows = sorted((daily_bar(row) for row in data), key=lambda row: row['date'])
+        dates = [date.fromisoformat(row['date']) for row in rows]
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise ProviderDataError('Observações EOD indisponíveis ou inválidas.') from None
+    if currency and any(row.get('currency', currency) != currency for row in rows):
+        raise ProviderDataError('A moeda dos fechos diverge da moeda do listing.')
+    if len(dates) != len(set(dates)):
+        raise ProviderDataError('A fonte devolveu mais de um fecho para a mesma data.')
+    return rows, dates
+
+
+def saved_close_window(db, symbol, start, end, currency, *, allow_partial):
+    prefix = f'eod:{symbol}:'
+    first = func.substr(Cache.key, len(prefix) + 1, 10)
+    last = func.substr(Cache.key, len(prefix) + 12, 10)
+    start_text, end_text = start.isoformat(), end.isoformat()
+    covers = (first <= start_text) & (last >= end_text)
+    overlap = (first <= end_text) & (last >= start_text)
+    candidates = db.scalars(select(Cache).where(Cache.key.startswith(prefix, autoescape=True),
+        overlap if allow_partial else covers).order_by(covers.desc(), last.desc(), Cache.fetched_at.desc()).limit(12))
+    for record in candidates:
+        try:
+            rows, dates = validated_closes(record.payload.get('data', []), currency)
+            fetched = datetime.fromisoformat(record.fetched_at)
+            cached_start, cached_end = record.key[len(prefix):].split(':', 1)
+        except (AttributeError, ProviderDataError, ValueError):
+            continue
+        matching = [(row, day) for row, day in zip(rows, dates) if start <= day <= end]
+        if not matching or fetched.tzinfo is None or not record.payload.get('source'):
+            continue
+        data, observed = zip(*matching)
+        result = {'source': record.payload['source'], 'cached': True, 'stale': True, 'fetched_at': record.fetched_at,
+                  'cache_age_seconds': max(0, int((datetime.now(timezone.utc) - fetched).total_seconds())),
+                  'cache_ttl_seconds': 3600}
+        return result, list(data), list(observed), cached_start > start_text or cached_end < end_text
+
+
+async def get_prices(db, symbol, start, end, *, commit=True, allow_partial_cache=False):
     listing = db.get(Instrument, symbol)
     currency = 'USD' if symbol == 'EURUSD.FOREX' else listing.currency if listing else None
 
-    def validate_currency(rows):
-        if currency and any(row.get('currency', currency) != currency for row in rows):
-            raise ProviderDataError('A moeda dos fechos diverge da moeda do listing.')
-        return rows
-
-    def validated_rows(data):
-        try:
-            rows = validate_currency(sorted((daily_bar(row) for row in data), key=lambda row: row['date']))
-            dates = [date.fromisoformat(row['date']) for row in rows]
-        except (AttributeError, KeyError, TypeError, ValueError):
-            raise ProviderDataError('Observações EOD indisponíveis ou inválidas.') from None
-        if len(dates) != len(set(dates)):
-            raise ProviderDataError('A fonte devolveu mais de um fecho para a mesma data.')
-        return rows, dates
-
     async def fetch_prices():
         rows = await provider.prices(symbol, start.isoformat(), end.isoformat())
-        validated_rows(rows)
-        return rows
+        return validated_closes(rows, currency)[0]
 
-    result = await cached(db, f'eod:{symbol}:{start}:{end}', fetch_prices, commit=commit)
-    rows, dates = validated_rows(result['data'])
+    partial = False
+    try:
+        result = await cached(db, f'eod:{symbol}:{start}:{end}', fetch_prices, commit=commit)
+        rows, dates = validated_closes(result['data'], currency)
+    except ProviderError as error:
+        saved = saved_close_window(db, symbol, start, end, currency, allow_partial=allow_partial_cache)
+        if saved is None:
+            raise
+        result, rows, dates, partial = saved
+        result.update(warning_code=provider_error_code(error), warning=(
+            'Não foi possível atualizar o histórico completo. A mostrar os fechos já guardados.'
+            if partial else 'Não foi possível atualizar o histórico. A mostrar os fechos já guardados.'))
     if dates and not result['stale'] and commit:
         coverage = MarketCloseCoverage
         table = coverage.__table__
@@ -76,7 +109,7 @@ async def get_prices(db, symbol, start, end, *, commit=True):
             for left, right in zip(dates, dates[1:]) if (right - left).days > 7]
     return {**result, 'data': rows, 'as_of': rows[-1]['date'] if rows else None, 'price_basis': 'raw close; adjusted_close separado',
             'coverage': {'requested_start': start, 'requested_end': end, 'first': rows[0]['date'] if rows else None,
-                         'last': rows[-1]['date'] if rows else None, 'gaps': gaps,
+                         'last': rows[-1]['date'] if rows else None, 'gaps': gaps, 'partial': partial,
                          'missing_sessions': missing_sessions(symbol, dates, start, end, datetime.now(timezone.utc))}}
 
 

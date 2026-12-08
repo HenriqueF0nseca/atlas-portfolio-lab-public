@@ -20,6 +20,20 @@ def test_missing_key_and_search_outage():
     def response(req):return httpx.Response(503)
     with pytest.raises(ProviderError):run(EODHD('secret',httpx.MockTransport(response)).search('AMD'))
 
+
+def test_provider_format_failure_is_distinct_from_a_network_failure():
+    def malformed(request):
+        return httpx.Response(200, json={'error': 'unexpected payload'})
+
+    def unavailable(request):
+        raise httpx.ReadTimeout('test timeout', request=request)
+
+    with pytest.raises(ProviderDataError, match='formato inválido'):
+        run(EODHD('fixture', httpx.MockTransport(malformed)).search('MCD'))
+    with pytest.raises(ProviderError, match='temporariamente indisponível') as failure:
+        run(EODHD('fixture', httpx.MockTransport(unavailable)).search('MCD'))
+    assert not isinstance(failure.value, ProviderDataError)
+
 def test_search_can_target_one_exchange():
     def response(req):
         assert req.url.params['exchange'] == 'XETRA'

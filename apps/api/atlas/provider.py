@@ -34,6 +34,18 @@ class ProviderDataError(ProviderError):
     pass
 
 
+def provider_error_code(error):
+    if isinstance(error, ProviderQuotaError):
+        return 'quota'
+    if isinstance(error, ProviderAccessError):
+        return 'access'
+    if isinstance(error, ProviderNoCoverageError):
+        return 'no_coverage'
+    if isinstance(error, ProviderDataError):
+        return 'invalid_data'
+    return 'unavailable'
+
+
 PRICE_RETRY_DELAY = timedelta(minutes=15)
 PRICE_REFUSALS = {
     'access': (ProviderAccessError, 'O fornecedor recusou o acesso a estes preços.'),
@@ -70,6 +82,13 @@ class EODHD:
             raise ProviderError('Configure EODHD_API_KEY no servidor para obter dados reais.')
         if monotonic() < self.cooldown_until:
             raise ProviderQuotaError('A EODHD limitou os pedidos. A atualização será retomada após a pausa.')
+        try:
+            async with asyncio.timeout(22):
+                return await self._request(path, params, object_response=object_response)
+        except TimeoutError:
+            raise ProviderError('O fornecedor demorou demasiado a responder.') from None
+
+    async def _request(self, path, params, *, object_response):
         async with httpx.AsyncClient(base_url='https://eodhd.com/api/', timeout=12, transport=self.transport) as client:
             for attempt in range(3):
                 try:
@@ -85,6 +104,8 @@ class EODHD:
                     if response.status_code == 429:
                         self.cooldown_until = monotonic() + cooldown_seconds(response)
                         raise ProviderQuotaError('A EODHD limitou os pedidos. A atualização será retomada após a pausa.')
+                    if 400 <= response.status_code < 500:
+                        raise ProviderError('O fornecedor recusou este pedido de dados.')
                     if response.status_code >= 500:
                         if attempt < 2:
                             await asyncio.sleep(.25 * 2**attempt)
@@ -94,9 +115,13 @@ class EODHD:
                     if not isinstance(body, dict if object_response else list):
                         raise ValueError('Expected list')
                     return body
-                except (httpx.HTTPError, ValueError):
+                except ValueError:
                     if attempt == 2:
-                        raise ProviderError('Fornecedor indisponível ou resposta inválida; verifique acesso e limites do plano.') from None
+                        raise ProviderDataError('O fornecedor devolveu dados num formato inválido.') from None
+                    await asyncio.sleep(.25 * 2**attempt)
+                except httpx.HTTPError:
+                    if attempt == 2:
+                        raise ProviderError('O fornecedor está temporariamente indisponível.') from None
                     await asyncio.sleep(.25 * 2**attempt)
 
     async def quote(self, symbol):
@@ -424,9 +449,7 @@ async def cached(db, key, fetch, ttl=3600, *, source='EODHD', commit=True):
     try:
         data=await fetch_once(key, fetch)
     except ProviderError as error:
-        status = ('quota' if isinstance(error, ProviderQuotaError) else 'access' if isinstance(error, ProviderAccessError)
-                  else 'no_coverage' if isinstance(error, ProviderNoCoverageError)
-                  else 'invalid_data' if isinstance(error, ProviderDataError) else 'unavailable')
+        status = provider_error_code(error)
         market_event(source, category, status, round((monotonic() - started) * 1000, 1))
         market_checks[source, category] = {'status': status, 'checked_at': now.isoformat(), 'using_cache': record is not None}
         if scope:

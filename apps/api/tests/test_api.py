@@ -87,6 +87,46 @@ def test_listing_currency_mismatch_is_rejected_before_caching(monkeypatch):
         assert db.get(Cache, 'eod:AMD.US:2026-01-07:2026-01-08') is None
 
 
+def test_price_outage_uses_only_valid_saved_closes_for_the_same_listing(monkeypatch):
+    import asyncio
+    from datetime import date, datetime, timedelta, timezone
+    from uuid import uuid4
+    from atlas.db import Cache, Instrument
+    from atlas.market_services import get_prices, provider
+    from atlas.provider import ProviderError
+
+    symbol = 'CACHE' + uuid4().hex[:8].upper() + '.US'
+    prefix = f'eod:{symbol}:'
+    fetched = datetime.now(timezone.utc)
+    closes = [{'date': day, 'close': price, 'adjusted_close': price, 'currency': 'USD'}
+              for day, price in [('2026-01-02', '100'), ('2026-01-05', '105'), ('2026-01-06', '106')]]
+
+    async def unavailable(*args):
+        raise ProviderError('Fornecedor indisponível.')
+
+    monkeypatch.setattr(provider, 'prices', unavailable)
+    with Session() as db:
+        db.add(Instrument(id=symbol, name='Teste de cache', exchange='US', currency='USD'))
+        db.add(Cache(key=prefix + '2026-01-02:2026-01-06',
+                     payload={'source': 'EODHD', 'data': closes}, fetched_at=(fetched - timedelta(days=2)).isoformat()))
+        db.add(Cache(key=prefix + '2026-01-01:2026-01-07',
+                     payload={'source': 'EODHD', 'data': [{**closes[0], 'currency': 'EUR'}]}, fetched_at=fetched.isoformat()))
+        db.commit()
+        complete = asyncio.run(get_prices(db, symbol, date(2026, 1, 5), date(2026, 1, 6)))
+        assert [row['close'] for row in complete['data']] == ['105', '106']
+        assert complete['stale'] and complete['cached']
+        with pytest.raises(ProviderError):
+            asyncio.run(get_prices(db, symbol, date(2026, 1, 1), date(2026, 1, 8)))
+
+    path = f'/api/v1/instruments/{symbol}/prices'
+    partial = client.get(path, params={'start': '2026-01-01', 'end': '2026-01-08'}).json()
+    assert partial['as_of'] == '2026-01-06'
+    assert partial['coverage']['partial'] and partial['cached'] and partial['stale']
+    assert [row['close'] for row in partial['data']] == ['100', '105', '106']
+    missing = client.get(path, params={'start': '2026-01-09', 'end': '2026-01-10'})
+    assert missing.status_code == 503
+
+
 def test_import_size_limit_precedes_json_and_row_validation():
     from uuid import uuid4
     from atlas.import_limits import MAX_IMPORT_BYTES
@@ -1445,7 +1485,7 @@ def test_gbp_valuation_joins_reference_rates_on_the_same_day(monkeypatch):
     from decimal import Decimal
     from atlas import instrument_routes, market_services, valuation_routes
 
-    async def prices(db, symbol, start, end):
+    async def prices(db, symbol, start, end, *, allow_partial_cache=False):
         assert symbol == 'AMD.US'
         return {'data': [{'date': '2026-07-13', 'close': '250', 'adjusted_close': '250'},
                          {'date': '2026-07-14', 'close': '275', 'adjusted_close': '275'}],

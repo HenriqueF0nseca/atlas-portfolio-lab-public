@@ -27,7 +27,7 @@ import type {Instrument} from './useInstrumentSearch';
 type History = {data: Record<string, string>[]; source: string; as_of?: string; stale?: boolean; warning?: string;
   ranges?: PriceRanges;
   cache_age_seconds?: number; cache_ttl_seconds?: number;
-  coverage?: {first: string | null; last: string | null; requested_start: string;
+  coverage?: {first: string | null; last: string | null; requested_start: string; partial?: boolean;
     gaps: {after: string; before: string; days_without_observations: number}[]; missing_sessions?: string[]}};
 const periods = { '1M': 30, '3M': 90, '1A': 365, '5A': 1826, 'Máximo': Infinity } as const;
 type Period = keyof typeof periods;
@@ -75,6 +75,17 @@ export default function InstrumentPage({id, account, currency, initialView}: {
   const [dateError, setDateError] = useState('');
   const [adjusted, setAdjusted] = useState(false);
   const [showPriceTable, setShowPriceTable] = useState(false);
+  function choosePeriod(value: Period) {
+    setPeriod(value);
+    setDateError('');
+    if ((!historyError && !dates) || value === 'Máximo') {
+      setDates(undefined);
+      return;
+    }
+    const end = new Date();
+    const start = new Date(end.getTime() - periods[value] * 86400000);
+    setDates({start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10)});
+  }
   useEffect(() => {
     let active = true;
     setDetailError('');
@@ -202,12 +213,12 @@ export default function InstrumentPage({id, account, currency, initialView}: {
         <div><h2>{adjusted ? 'Fecho diário ajustado' : 'Preço de fecho diário'}</h2>
           {change !== undefined && <p className="asset-chart-change" data-trend={Math.sign(change)}>
             <strong>{new Intl.NumberFormat('pt-PT', {style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2}).format(change)}</strong>
-            <span> no período</span>
+            <span>{history?.coverage?.partial ? ' nas observações disponíveis' : ' no período'}</span>
           </p>}
         </div>
         <div className="portfolio-controls" role="group" aria-label="Período do preço">
           {(Object.keys(periods) as Period[]).map(value => <button key={value} aria-pressed={period === value}
-            onClick={() => {setDates(undefined); setPeriod(value); setDateError('');}}>{value}</button>)}
+            onClick={() => choosePeriod(value)}>{value}</button>)}
         </div>
       </div>
       {rows.length > 0 && history && <>
@@ -217,7 +228,14 @@ export default function InstrumentPage({id, account, currency, initialView}: {
           {instrument?.currency && Number.isFinite(lastClose) && ' · ' + chartAmount(lastClose, instrument.currency)}
           {history.stale && ' · Cache desatualizada'}
         </p>
-        {history.warning && <p className="muted">{history.warning}</p>}
+        {(history.warning || history.coverage?.partial) && <ViewState kind="stale"
+          title={history.coverage?.partial ? 'Histórico parcial' : 'Atualização indisponível'}>
+          {history.warning && <p>{history.warning}</p>}
+          {history.coverage?.first && history.coverage.last && <p>Fechos disponíveis de{' '}
+            <time dateTime={history.coverage.first}>{chartDate(Date.parse(history.coverage.first))}</time> a{' '}
+            <time dateTime={history.coverage.last}>{chartDate(Date.parse(history.coverage.last))}</time>.</p>}
+          <button type="button" onClick={() => setHistoryAttempt(value => value + 1)}>Tentar atualizar</button>
+        </ViewState>}
       </>}
       <details className="asset-technical">
         <summary>Opções do gráfico e dados de fecho</summary>
@@ -284,6 +302,7 @@ export default function InstrumentPage({id, account, currency, initialView}: {
       {(!rows.length || !history) && <div className="chart-placeholder">{historyError ? <ViewState kind="error"
           title={historyError.code === 'no_coverage' ? 'Histórico fora da cobertura' : 'Histórico indisponível'}><p>{historyError.message}</p>
           {historyError.code !== 'no_coverage' && <button type="button" onClick={() => setHistoryAttempt(value => value + 1)}>Tentar novamente</button>}
+          {period !== '1M' && <button type="button" onClick={() => choosePeriod('1M')}>Consultar o último mês</button>}
         </ViewState> :
           history ? <ViewState kind="empty" title="Sem preços no intervalo."/> : <ViewState kind="loading" title="A obter histórico…"/>}</div>}
     </section>}

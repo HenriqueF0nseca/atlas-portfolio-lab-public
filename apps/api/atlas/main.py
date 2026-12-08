@@ -32,7 +32,7 @@ from .portfolio_import_routes import router as portfolio_import_routes_router
 from .portfolio_routes import router as portfolio_router
 from .private_access import PrivateWorkspaceMiddleware, router as access_router
 from .workspaces import workspace
-from .provider import ProviderDataError, ProviderError, ProviderNoCoverageError
+from .provider import ProviderError, provider_error_code
 from .telemetry import request_event
 from .trade_routes import router as trade_routes_router
 from .valuation_routes import router as valuation_routes_router
@@ -152,8 +152,8 @@ async def validation_error(request, error):
 
 @app.exception_handler(ProviderError)
 async def provider_error(request, error):
-    status = 404 if isinstance(error, ProviderNoCoverageError) else 503
-    code = 'no_coverage' if status == 404 else 'invalid_data' if isinstance(error, ProviderDataError) else 'unavailable'
+    code = provider_error_code(error)
+    status = 404 if code == 'no_coverage' else 503
     return JSONResponse({'detail':str(error), 'code':code},status_code=status)
 
 

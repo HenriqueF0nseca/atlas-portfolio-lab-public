@@ -310,12 +310,12 @@ async def prices(symbol:str,start:date | None=None,end:date=Query(default_factor
     start = start or end - timedelta(days=3652)
     interval(start,end)
     try:
-        result = await get_prices(db,symbol,start,end)
+        result = await get_prices(db, symbol, start, end, allow_partial_cache=True)
     except ProviderAccessError:
         if (end - start).days < 365:
             raise
         result = await get_prices(db,symbol,end - timedelta(days=364),end)
-        result = {**result, 'coverage': {**result['coverage'], 'requested_start': start},
+        result = {**result, 'coverage': {**result['coverage'], 'requested_start': start, 'partial': True},
                   'warning': 'O fornecedor limitou o acesso ao intervalo alargado. Mostra-se o intervalo anual disponível.'}
     return {**result, 'ranges': price_ranges(result, end)}
 
