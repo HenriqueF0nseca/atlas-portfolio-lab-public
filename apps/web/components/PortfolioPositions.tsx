@@ -37,7 +37,7 @@ function amount(value: string | number | undefined, currency: string, hidden: bo
 
 function PositionAssetLink({id, name, account, currency}: {id: string; name?: string; account: string; currency: string}) {
   return <Link className="portfolio-instrument"
-    href={'/instruments/' + encodeURIComponent(id) + '?' + new URLSearchParams({account, currency})}>
+    href={'/instruments/' + encodeURIComponent(id) + '?' + new URLSearchParams({account, currency, view: 'position'})}>
     <span className="portfolio-initial" aria-hidden="true">{id[0]}</span>
     <span className="portfolio-instrument-label"><strong>{name ?? id}</strong>
       {name && name !== id && <small>{id}</small>}

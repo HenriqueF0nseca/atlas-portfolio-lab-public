@@ -15,6 +15,13 @@ test('asset position shows the selected account, native value and dated conversi
   }}));
   await page.goto(`/instruments/${symbol}?account=demo&currency=EUR&view=position`);
   await expect(page.getByRole('button', {name: 'Posição', exact: true})).toHaveAttribute('aria-pressed', 'true');
+  const summary = page.getByRole('region', {name: 'Posição na carteira'});
+  await expect(summary.getByText('Custo de compra', {exact: true})).toBeVisible();
+  await expect(summary.getByText('Valor de mercado', {exact: true})).toBeVisible();
+  await expect(summary.getByText('Valorização desde a compra')).toBeVisible();
+  await expect(summary.getByText(/\+40,00.*\+20\s*%/)).toBeVisible();
+  await expect(page.getByText(/EUR\/USD · 1,2 · 02\/06\/26/)).toBeHidden();
+  await summary.getByText('Detalhes da posição e da avaliação', {exact: true}).press('Enter');
   await expect(page.getByText(/POSITIONTEST\.US · US · USD · ADR/)).toBeVisible();
   await expect(page.getByText(/EUR\/USD · 1,2 · 02\/06\/26/)).toBeVisible();
   await expect(page.getByRole('region', {name: 'Transações do ativo'})).toContainText('Venda');
