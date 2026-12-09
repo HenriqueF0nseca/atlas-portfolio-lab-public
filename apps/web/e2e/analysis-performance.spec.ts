@@ -317,6 +317,24 @@ test('performance exposes period and switches value and return independently', a
   await expect(page.getByText(/Ajustes de dividendos e splits do fornecedor/)).toBeVisible();
 });
 
+test('gain breakdown shows sales and dividends in the currencies recorded', async ({page}) => {
+  await page.route('**/api/v1/portfolios/demo/history?currency=*', route =>
+    route.fulfill({json: {...history, open_position_gain: '27.40'}}));
+  await page.route('**/api/v1/portfolios/demo/realized-sales?*', route => route.fulfill({json: {data: [
+    {currency: 'USD', gain: '2.40', fees: '0.50'}, {currency: 'USD', gain: '1.20', fees: '0.20'},
+    {currency: 'EUR', gain: '-1.90', fees: '0.10'},
+  ]}}));
+  await page.route('**/api/v1/portfolios/demo/dividend-payments?*', route =>
+    route.fulfill({json: {totals: {EUR: '4.30'}}}));
+  await page.goto('/performance?account=demo');
+  await page.getByText('De onde vêm os ganhos', {exact: true}).click();
+  const report = page.locator('.performance-gains');
+  await expect(report).toContainText(/Valorização das posições abertas.*27,40/);
+  await expect(report).toContainText(/Ganhos realizados nas vendas.*-1,90.*\+3,60/);
+  await expect(report).toContainText(/Dividendos líquidos recebidos.*4,30/);
+  await expect(report).toContainText(/Comissões nas vendas.*0,10.*0,70/);
+});
+
 test('a range measured on the graph can become the performance interval', async ({page}) => {
   await page.goto('/performance?account=demo');
   await page.getByRole('button', {name: 'Valor', exact: true}).click();

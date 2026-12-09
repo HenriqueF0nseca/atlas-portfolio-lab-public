@@ -15,6 +15,8 @@ test('dividends open on monthly bars and a timeline, and keep net receipts separ
     payment_records: [{id: 'p1'}, {id: 'p3'}],
   }]}}));
   await page.route('**/api/v1/portfolios/demo/dividend-projection?include_metrics=true', route => route.fulfill({json: {
+    data: [{instrument: 'EU.TEST', currency: 'EUR', annual_estimate: '12.34'}],
+    totals: {EUR: '12.34'}, incomplete: ['OTHER.US'],
     scheduled: [
       {instrument: 'FUND.TEST', payment_date: `${year}-06-21`, ex_date: `${year}-06-10`, amount: '7.01', currency: 'USD', quantity: '2'},
       {instrument: 'TEST.US', payment_date: `${year}-06-25`, ex_date: `${year}-06-11`, amount: null, currency: 'USD'},
@@ -60,6 +62,9 @@ test('dividends open on monthly bars and a timeline, and keep net receipts separ
   await expect(timeline.getByText('FUND.TEST')).toBeVisible();
   await dashboard.getByRole('button', {name: 'Previsão', exact: true}).click();
   await dashboard.getByRole('combobox', {name: 'Moeda do gráfico'}).selectOption('EUR');
+  const forecast = dashboard.getByRole('region', {name: 'Estimativa a 12 meses por ativo'});
+  await expect(forecast).toContainText(/EU.TEST.*12,34/);
+  await expect(forecast).toContainText('Histórico parcial · OTHER.US.');
   await expect(timeline.getByText('EU.TEST')).toBeVisible();
   await expect(timeline.getByText('FUND.TEST')).toHaveCount(0);
   await dashboard.getByRole('button', {name: 'Histórico', exact: true}).click();

@@ -8,6 +8,8 @@ import Chart from './Chart';
 import PortfolioReference from './PortfolioReference';
 import PerformanceAnalytics from './PerformanceAnalytics';
 import AllocationContributions from './AllocationContributions';
+import PortfolioGainBreakdown from './PortfolioGainBreakdown';
+import {sumDecimalAmounts} from './cashMovementTotals';
 import {portfolioLink} from './portfolioLinks';
 import ViewState from './ViewState';
 import AccountSelect from './AccountSelect';
@@ -24,6 +26,7 @@ type ReturnCoverage = {cash_from?: string; cash_cutoff_applied?: boolean; fx_car
   fx_unavailable?: string; missing_openings: {account: string; currency: string}[]};
 type History = {
   data: {date: string; value: string; missing_sessions?: string[]}[];
+  open_position_gain?: string | null;
   end_of_day_twr_series?: {date: string; factor: string}[];
   series?: {stale?: boolean}[];
   warning?: string;
@@ -128,6 +131,9 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
   const dailyChanges = history?.valuation_components?.filter(row => row.date >= cutoff) ?? [];
   const selectionStart = customRange ? requestedStart : cutoff || history?.period?.requested_start || values[0]?.date;
   const selectionEnd = customRange ? requestedEnd : history?.period?.requested_end ?? last?.date;
+  const fxChanges = dailyChanges.filter(row => row.date > (selectionStart ?? '') && row.date <= (selectionEnd ?? ''));
+  const knownFx = fxChanges.flatMap(row => 'fx' in row ? [row.fx] : []);
+  const fxEffect = knownFx.length ? knownFx.reduce(sumDecimalAmounts, '0') : undefined;
   const exportQuery = selectionStart && selectionEnd ? new URLSearchParams({
     start: selectionStart, end: selectionEnd, currency, scope: total ? 'total' : 'securities',
   }) : null;
@@ -234,6 +240,10 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
             </section>}
           </> : <p className="muted">A carteira de títulos usa preços de fecho e exclui caixa, dividendos e impostos. A TWR estimada considera compras e vendas com as respetivas comissões registadas.</p>}
           {!total && dailyChanges.length > 0 && <DailyValuationChange rows={dailyChanges} currency={currency}/>}
+          {!total && last && selectionStart && selectionEnd && <PortfolioGainBreakdown
+            key={[selectedAccount, currency, selectionStart, selectionEnd].join(':')}
+            account={selectedAccount} currency={currency} start={selectionStart} end={selectionEnd} asOf={last.date}
+            gain={history?.open_position_gain} fx={fxEffect} partialFx={knownFx.length < fxChanges.length}/>}
           {!total && last && values[0].date < last.date && <AllocationContributions
             key={[selectedAccount, currency, values[0].date, last.date].join(':')}
             account={selectedAccount} currency={currency} start={values[0].date} end={last.date}/>}

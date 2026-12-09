@@ -160,6 +160,7 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .transaction-errors {color:var(--warning-text);padding-inline-start:22px;line-height:1.6}
 .transaction-errors a {text-decoration:underline}
 .transaction-errors button {padding:4px 0;border:0;background:transparent;color:inherit;text-align:left;text-decoration:underline}
+.transaction-import .import-issue-exclude {display:block;min-height:44px;padding-inline:8px;color:var(--text);text-decoration:none}
 @media (forced-colors:active) {
   :where(a,button,input,select,textarea,summary,[tabindex]):focus-visible {outline:2px solid Highlight}
   :where(input,select,textarea,button,.button) {border-color:ButtonText}
@@ -570,8 +571,8 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .performance-period .portfolio-controls {flex-wrap:wrap;overflow:visible}
 .performance-date-range[open] {flex-basis:100%}
 .performance-date-range summary,.portfolio-risk-summary > summary {min-height:44px;align-content:center}
-.performance-period-dates {display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0;color:var(--text-muted);font-size:13px}
-.performance-period-dates dd {margin:3px 0 0;color:var(--text)}
+.performance-period-dates,.performance-gain-metrics {display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0;color:var(--text-muted);font-size:13px}
+.performance-period-dates dd,.performance-gain-metrics dd {margin:3px 0 0;color:var(--text)}
 .performance-panel .portfolio-controls button {flex:none;padding:7px 12px;min-height:44px}
 .performance-panel .portfolio-controls button[aria-pressed="true"] {background:var(--accent-surface);border-color:var(--accent);color:var(--text-strong)}
 .performance-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:14px 24px;margin:0 0 16px}
@@ -671,6 +672,9 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .asset-chart-change[data-trend="-1"] strong {color:var(--negative)}
 .asset-price-chart .chart {height:clamp(230px,35vw,365px)}
 .asset-chart-source {margin:0 0 6px;font-size:var(--type-detail);overflow-wrap:anywhere}
+.asset-coverage-notes {margin:0 0 10px;padding-inline-start:18px;font-size:var(--type-detail)}
+.performance-gains dd > span {display:block}
+.performance-gains small {color:var(--text-muted)}
 .asset-technical summary,.asset-details > details > summary,.asset-etf details > summary {min-height:44px;align-content:center;color:var(--text-muted)}
 .asset-details > details,.asset-etf {border-top:1px solid var(--border)}
 .asset-etf {padding-block:12px}

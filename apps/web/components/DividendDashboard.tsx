@@ -12,6 +12,8 @@ type Payment = {id: string; instrument_id: string; payment_date: string; receive
 type Announcement = {instrument: string; ex_date: string; payment_date: string | null; event_key?: string;
   amount: string | null; currency: string | null; quantity?: string};
 type Projection = {scheduled?: Announcement[]; stale?: boolean; calendar_unavailable?: string[];
+  data?: {instrument: string; currency: string; annual_estimate: string}[];
+  unavailable?: string[]; incomplete?: string[];
   totals?: Record<string, string>;
   metrics?: {yields: DividendYieldRow[]; growth: {inception?: string | null}}};
 type Event = {key: string; id: string; date: string; exDate?: string | null; href: string; announced: boolean;
@@ -152,7 +154,10 @@ export default function DividendDashboard({account, currency, hidden, requestedP
   }
   const nextPayment = announcements.filter(row => row.date >= today && (row.unit === unit || !row.unit))
     .sort((left, right) => left.date.localeCompare(right.date))[0];
-  const names = useInstrumentNames([...scoped.map(row => row.id), ...(nextPayment ? [nextPayment.id] : [])]);
+  const estimates = future ? (projection?.data?.data ?? []).filter(row => row.currency === unit)
+    .sort((left, right) => Number(right.annual_estimate) - Number(left.annual_estimate)) : [];
+  const names = useInstrumentNames([...scoped.map(row => row.id), ...estimates.map(row => row.instrument),
+    ...(nextPayment ? [nextPayment.id] : [])]);
   const selectedData = activeMonth ? buckets.filter(bucket => bucket.key === activeMonth) : buckets;
   const totalNet = dividendSum(selectedData.map(bucket => bucket.net));
   const totalGross = dividendSum(selectedData.map(bucket => bucket.gross));
@@ -289,9 +294,18 @@ export default function DividendDashboard({account, currency, hidden, requestedP
         </li>)}</ul> : <p>{!paid || !projection ? 'A obter pagamentos…' : loadError ?
           'Dados de pagamentos indisponíveis.' : 'Sem pagamentos registados ou anunciados neste mês.'}</p>}
       </section>}
-      {future && projection?.data?.totals?.[unit] != null && !hidden && <p className="muted">
-        Estimativa anual baseada no histórico · <strong>{money(projection.data.totals[unit])}</strong>
-      </p>}
+      {future && <section className="dividend-month-breakdown" aria-label="Estimativa a 12 meses por ativo">
+        <h3>Estimativa a 12 meses</h3>
+        <p>Estimativa bruta com as posições atuais e as distribuições dos últimos 365 dias.</p>
+        {projection?.data?.totals?.[unit] != null && <p>Total estimado · <strong>{money(projection.data.totals[unit])}</strong></p>}
+        {estimates.length > 0 ? <ul>{estimates.map(row => <li key={row.instrument}>
+          <strong>{names[row.instrument] ?? row.instrument}</strong>
+          <span>{money(row.annual_estimate)}</span>
+        </li>)}</ul> : <p>{!projection ? 'A obter estimativas…' : projection.error ?
+          'Estimativas indisponíveis.' : 'Sem estimativas nesta moeda.'}</p>}
+        {!!projection?.data?.unavailable?.length && <p>Histórico indisponível · {projection.data.unavailable.join(', ')}.</p>}
+        {!!projection?.data?.incomplete?.length && <p>Histórico parcial · {projection.data.incomplete.join(', ')}.</p>}
+      </section>}
     </div>
     <details className="dividend-advanced-views"><summary>Mais vistas</summary>{advancedViews}</details>
     <section className="dividend-timeline" aria-label="Pagamentos de dividendos">
