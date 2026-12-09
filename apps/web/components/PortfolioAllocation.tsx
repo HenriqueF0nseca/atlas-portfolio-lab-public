@@ -262,7 +262,10 @@ function Allocation({valuations, listings, value, currency, account, controls, l
       </>}
       {expanded === label && mode === 'sector' && <p>Direto · {format.format(direct)} · Via ETF · {format.format(indirect)}</p>}
       {expanded === label && mode === 'holdings' && label !== 'Sem classificação' &&
-        <p>Direta · {format.format(direct)} · Via ETF · {format.format(indirect)}</p>}
+        <dl className="allocation-exposure-breakdown">
+          <div><dt>Posição direta</dt><dd>{format.format(direct)}</dd></div>
+          <div><dt>Via ETFs</dt><dd>{format.format(indirect)}</dd></div>
+        </dl>}
       {expanded === label && mode === 'holdings' && paths.some(path => path.funds.length > 0) && <details>
         <summary>Cadeias de fundos ({paths.filter(path => path.funds.length > 0).length})</summary>
         {label !== 'Sem classificação' && paths.filter(path => path.funds.length > 0).length > 1 &&

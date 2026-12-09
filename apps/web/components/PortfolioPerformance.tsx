@@ -7,6 +7,7 @@ import {api} from './api';
 import Chart from './Chart';
 import PortfolioReference from './PortfolioReference';
 import PerformanceAnalytics from './PerformanceAnalytics';
+import AllocationContributions from './AllocationContributions';
 import {portfolioLink} from './portfolioLinks';
 import ViewState from './ViewState';
 import AccountSelect from './AccountSelect';
@@ -190,7 +191,8 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
           </div>
           {!comparing && (chartRows.length ? <Chart key={[queryKey, cutoff, mode].join(':')}
             rows={chartRows} field="value" currency={mode === 'return' ? '%' : currency}
-            missingDates={missingDates} periodMetric={mode} zoomable/> : <div className="chart-placeholder"><ViewState kind="empty"
+            missingDates={missingDates} periodMetric={mode} zoomable
+            onApplyRange={(start, end) => update({period: undefined, start, end})}/> : <div className="chart-placeholder"><ViewState kind="empty"
             title={mode === 'return' ? 'Sem dados suficientes para calcular a rentabilidade neste período.' :
               'Sem datas com cobertura suficiente para mostrar o valor.'}/></div>)}
           {!comparing && gaps.length > 0 && <details>
@@ -232,6 +234,9 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
             </section>}
           </> : <p className="muted">A carteira de títulos usa preços de fecho e exclui caixa, dividendos e impostos. A TWR estimada considera compras e vendas com as respetivas comissões registadas.</p>}
           {!total && dailyChanges.length > 0 && <DailyValuationChange rows={dailyChanges} currency={currency}/>}
+          {!total && last && values[0].date < last.date && <AllocationContributions
+            key={[selectedAccount, currency, values[0].date, last.date].join(':')}
+            account={selectedAccount} currency={currency} start={values[0].date} end={last.date}/>}
         </>}
       {validRange && (customRange || history && (last || history.period)) && <dl className="performance-period-dates">
         <div><dt>Período selecionado</dt><dd>{periodText(selectionStart, selectionEnd)}</dd></div>

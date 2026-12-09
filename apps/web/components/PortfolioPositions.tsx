@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
+import {usePageQuery} from './usePageQuery';
 import {portfolioLink} from './portfolioLinks';
 import {useInstrumentNames} from './useInstrumentNames';
 import {chartAmount, formatQuantity} from './chartPresentation';
@@ -38,10 +39,12 @@ function amount(value: string | number | undefined, currency: string, hidden: bo
 function PositionAssetLink({id, name, account, currency, closed}: {
   id: string; name?: string; account: string; currency: string; closed?: boolean;
 }) {
+  const {query} = usePageQuery();
+  const context = new URLSearchParams({account, currency, view: 'position', carteira: closed ? 'vendas' : 'posicoes'});
+  const period = query.get('periodo');
+  if (period) context.set('periodo', period);
   return <Link className="portfolio-instrument"
-    href={'/instruments/' + encodeURIComponent(id) + '?' + new URLSearchParams({
-      account, currency, view: 'position', carteira: closed ? 'vendas' : 'posicoes',
-    })}>
+    href={'/instruments/' + encodeURIComponent(id) + '?' + context}>
     <span className="portfolio-initial" aria-hidden="true">{id[0]}</span>
     <span className="portfolio-instrument-label"><strong>{name ?? id}</strong>
       {name && name !== id && <small>{id}</small>}
@@ -77,6 +80,13 @@ export default function PortfolioPositions({positions, values, valuations, accou
   account: string; accounts: AccountOption[]; currency: string; hidden: boolean; error: string; refresh: number;
 }) {
   const [sort, setSort] = useState<{key: SortKey; ascending: boolean}>({key: 'value', ascending: false});
+  const {query} = usePageQuery();
+  const returnedAsset = query.get('ativo');
+  const showReturnedAsset = Boolean(returnedAsset && positions && Number(positions[returnedAsset]?.quantity));
+  useEffect(() => {
+    if (!showReturnedAsset) return;
+    document.getElementById('position-' + returnedAsset)?.scrollIntoView({block: 'center'});
+  }, [returnedAsset, showReturnedAsset]);
   const opened = Object.entries(positions ?? {}).filter(([, row]) => Number(row.quantity) !== 0);
   const names = useInstrumentNames(opened.map(([id]) => id));
   const quotes = useInstrumentQuotes(hidden || error ? [] : opened.map(([id]) => id));
@@ -121,7 +131,7 @@ export default function PortfolioPositions({positions, values, valuations, accou
               {label} {sort.key === key && (sort.ascending ? '↑' : '↓')}
             </button>
           </th>)}</tr></thead>
-        <tbody>{open.map(row => <tr key={row.id}>
+        <tbody>{open.map(row => <tr key={row.id} id={'position-' + row.id}>
           <th scope="row" className="position-title">
             <PositionAssetLink id={row.id} name={row.name} account={account} currency={currency}/>
             <details className="position-valuation-details">

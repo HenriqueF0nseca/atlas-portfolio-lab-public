@@ -5,11 +5,12 @@ const number = new Intl.NumberFormat('pt-PT', {maximumFractionDigits: 2});
 const quantity = new Intl.NumberFormat('pt-PT', {maximumFractionDigits: 8});
 
 export type ChartDateSelection = {stamp?: number; onChange: (stamp?: number) => void};
-export type ChartPeriodMetric = 'return' | 'value';
+export type ChartPeriodMetric = 'return' | 'value' | 'price';
 
 export function chartPeriodChange(first: number, last: number, metric: ChartPeriodMetric) {
   if (!Number.isFinite(first) || !Number.isFinite(last)) return undefined;
   if (metric === 'value') return last - first;
+  if (metric === 'price') return first > 0 && last > 0 ? (last / first - 1) * 100 : undefined;
   if (first <= -100 || last < -100) return undefined;
   return ((100 + last) / (100 + first) - 1) * 100;
 }

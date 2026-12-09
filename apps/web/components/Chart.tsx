@@ -15,13 +15,15 @@ const chartGrids = {
   standard: {left: 58, right: 36, top: 25, bottom: 40},
 };
 
-export default function Chart({rows, field, currency, variant, intraday, markDailyGaps, missingDates, markers, zoomable, selection, periodMetric}: {
+export default function Chart({rows, field, currency, variant, intraday, markDailyGaps, missingDates, markers, zoomable, selection,
+  periodMetric, onApplyRange}: {
   rows: Record<string, string>[]; field: string; currency: string; variant?: 'portfolio' | 'instrument'; intraday?: boolean; markDailyGaps?: boolean;
   missingDates?: string[];
   markers?: ChartMarker[];
   zoomable?: boolean;
   selection?: ChartDateSelection;
   periodMetric?: ChartPeriodMetric;
+  onApplyRange?: (start: string, end: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const chartHandle = useRef<ReturnType<typeof init> | null>(null);
@@ -293,8 +295,11 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
             {' → '}<time dateTime={new Date(targetPoint[0]).toISOString()}>{chartDate(targetPoint[0], intraday, true)}</time></span>
           {change === undefined ? <span>{crossesGap ? 'Intervalo com dados em falta' : 'Rentabilidade indisponível'}</span> :
             <strong className={change > 0 ? 'portfolio-gain' : change < 0 ? 'portfolio-loss' : undefined}>
-              {periodMetric === 'return' ? 'Rentabilidade estimada' : 'Variação do valor'}{' · '}
-              {chartAmount(change, currency, {signDisplay: 'exceptZero'})}
+              {periodMetric === 'return' ? 'Rentabilidade estimada' : periodMetric === 'price' ? 'Variação do preço' : 'Variação do valor'}{' · '}
+              {periodMetric === 'price' ? <>
+                {chartAmount(targetPoint[1] - anchorPoint[1], currency, {signDisplay: 'exceptZero'})}
+                {' · '}{chartAmount(change, '%', {signDisplay: 'exceptZero'})}
+              </> : chartAmount(change, currency, {signDisplay: 'exceptZero'})}
             </strong>}
         </p>
       </>}
@@ -308,6 +313,10 @@ export default function Chart({rows, field, currency, variant, intraday, markDai
         setTapModeKey(tapMode ? undefined : measurementKey);
       }}>{tapMode ? 'Cancelar seleção' : 'Selecionar dois pontos'}</button>
       {measured && !tapMode && <button type="button" onClick={() => setMeasurement(undefined)}>Limpar intervalo</button>}
+      {onApplyRange && !tapMode && selectionBounds && selectionBounds[0] !== selectionBounds[1] &&
+        <button type="button" onClick={() => onApplyRange(
+          new Date(selectionBounds[0]).toISOString().slice(0, 10), new Date(selectionBounds[1]).toISOString().slice(0, 10),
+        )}>Analisar intervalo medido</button>}
     </div>}
     {!variant && zoomControls}
     {visible.length > 0 && <details className="chart-reader">

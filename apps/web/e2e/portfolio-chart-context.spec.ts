@@ -6,7 +6,7 @@ test('portfolio chart period and view survive history, reload and currency chang
   await page.route('**/api/v1/portfolios', route => route.fulfill({json: []}));
   await page.route('**/api/v1/portfolios/aggregated/positions', route => route.fulfill({json: {}}));
   await page.route('**/api/v1/portfolios/aggregated/history?*', route => route.fulfill({json: {
-    source: 'TEST ONLY', open_position_gain: '10.05', data: [
+    source: 'TEST ONLY', open_position_gain: '10.05', open_position_return: '0.0718', data: [
       {date: '2026-02-27', value: '120'},
       {date: '2026-02-28', value: '125'},
       {date: '2026-03-31', value: '150'},
@@ -21,6 +21,7 @@ test('portfolio chart period and view survive history, reload and currency chang
   const purchaseGain = page.locator('.portfolio-period-change');
   await expect(purchaseGain).toContainText('Valorização desde a compra');
   await expect(purchaseGain).toContainText(/\+10,05/);
+  await expect(purchaseGain).toContainText(/\+7,18\s*%/);
   const coverage = page.getByLabel('Cobertura do gráfico');
   await expect(coverage).toContainText('Valor diário · USD · 28/02/2026 a 31/03/2026');
   const observation = page.locator('input[aria-label="Observação do gráfico"]');

@@ -23,6 +23,7 @@ test('a provider outage offers a shorter query and labels cached closes', async 
   await expect(historyAlert).toContainText('Histórico indisponível');
   await page.getByRole('button', {name: 'Consultar o último mês'}).click();
   await expect(page.getByRole('img', {name: 'Histórico em USD, 2 observações'})).toBeVisible();
+  await expect(page.getByLabel('Cobertura do histórico').locator('time')).toHaveCount(2);
   await expect(page.getByText('Histórico parcial', {exact: true})).toBeVisible();
   await expect(page.getByText('nas observações disponíveis')).toBeVisible();
   await expect(historyAlert).toHaveCount(0);
@@ -70,6 +71,11 @@ test('price ranges show the observed sessions and original currency even on an a
   await page.route('**/api/v1/watchlist', route => route.fulfill({json: []}));
   await page.goto('/instruments/RANGE.US');
   await expect(page.getByText(/\+20\s*%/)).toBeVisible();
+  const plot = page.getByRole('img', {name: 'Histórico em USD, 2 observações'});
+  await plot.press('Shift+ArrowLeft');
+  const selection = page.getByRole('status', {name: 'Intervalo selecionado'});
+  await expect(selection).toContainText(/-20,00.*-16,67\s*%/);
+  await plot.press('Escape');
   await expect(page.getByRole('combobox', {name: 'Tipo de fecho'})).toBeHidden();
   await expect(page.getByRole('img', {name: 'Histórico em USD, 2 observações'})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Dados do ativo'})).toBeInViewport();
@@ -103,7 +109,7 @@ test('instrument views restore from the address and preserve portfolio context',
 
   await page.goto('/instruments/TEST.US?account=demo&currency=EUR&view=details');
   await expect(page.getByRole('heading', {name: 'Ativo de teste'})).toBeVisible();
-  await expect(page.getByRole('heading', {name: 'Identificação'})).toBeVisible();
+  await expect(page.getByText('Mercado e fontes', {exact: true})).toBeVisible();
   await expect(page.getByText('Sem cotação disponível.')).toBeVisible();
   await expect(page.getByRole('link', {name: '← Carteira'})).toHaveAttribute('href', '/portfolio?account=demo&currency=EUR');
   expect(historyRequests).toBe(0);

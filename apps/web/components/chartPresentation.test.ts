@@ -17,4 +17,7 @@ test('intervals rebase cumulative returns and report price changes separately', 
   expect(chartPeriodChange(-100, 10, 'return')).toBeUndefined();
   expect(chartPeriodChange(120, 144, 'value')).toBe(24);
   expect(chartPeriodChange(144, 120, 'value')).toBe(-24);
+  expect(chartPeriodChange(120, 144, 'price')).toBeCloseTo(20);
+  expect(chartPeriodChange(144, 120, 'price')).toBeCloseTo(-16.6666667);
+  expect(chartPeriodChange(0, 144, 'price')).toBeUndefined();
 });

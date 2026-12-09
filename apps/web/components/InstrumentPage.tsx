@@ -5,7 +5,7 @@ import PageHeading from './PageHeading';
 import {useEffect, useState} from 'react';
 import {api, ApiError} from './api';
 import Chart from './Chart';
-import {chartAmount, chartDate} from './chartPresentation';
+import {chartDate} from './chartPresentation';
 import LiveQuote from './LiveQuote';
 import PriceAlerts from './PriceAlerts';
 import IntradayChart from './IntradayChart';
@@ -56,8 +56,12 @@ export default function InstrumentPage({id, account, currency, initialView}: {
     if (value) marketReturn.set(target, value);
   }
   const portfolio = portfolioLink('/portfolio', account ?? 'aggregated', currency);
-  const back = account || currency ? portfolio + (portfolioSection === 'posicoes' || portfolioSection === 'vendas'
-    ? (portfolio.includes('?') ? '&' : '?') + 'secao=' + portfolioSection : '') :
+  const portfolioReturn = new URLSearchParams(portfolio.split('?')[1]);
+  const portfolioPeriod = query.get('periodo');
+  if (portfolioPeriod) portfolioReturn.set('periodo', portfolioPeriod);
+  if (portfolioSection === 'posicoes' || portfolioSection === 'vendas') portfolioReturn.set('secao', portfolioSection);
+  if (portfolioSection === 'posicoes') portfolioReturn.set('ativo', id);
+  const back = account || currency ? '/portfolio' + (portfolioReturn.size ? '?' + portfolioReturn : '') :
     '/search' + (marketReturn.size ? '?' + marketReturn : '');
   const [instrument, setInstrument] = useState<Instrument>();
   const [history, setHistory] = useState<History>();
@@ -188,17 +192,17 @@ export default function InstrumentPage({id, account, currency, initialView}: {
       account={account ?? 'aggregated'} currency={currency}/></PortfolioValues>}
     {tab === 'dividends' && <PortfolioValues><InstrumentDividends id={id} account={account ?? 'aggregated'}/></PortfolioValues>}
     {tab === 'details' && <section className="panel asset-details">
-      <h2>Identificação</h2>
-      {instrument ? <dl className="instrument-facts">
-        <div><dt>Bolsa</dt><dd>{instrument.exchange}</dd></div>
-        <div><dt>Moeda de cotação</dt><dd>{instrument.currency}</dd></div>
-        {instrument.isin && <div><dt>ISIN</dt><dd>{instrument.isin}</dd></div>}
-        {instrument.instrument_type && <div><dt>Tipo de instrumento</dt><dd>{instrument.instrument_type}</dd></div>}
-      </dl> : <p>{detailError ? 'Identificação indisponível.' : 'A obter identificação…'}</p>}
       {isEtf && <EtfDetails key={id} symbol={id}/>}
       {instrument && <InstrumentResearch key={'research:' + id} id={id}/>}
       {instrument && <details className="asset-technical">
         <summary>Mercado e fontes</summary>
+        <h2>Identificação</h2>
+        <dl className="instrument-facts">
+          <div><dt>Bolsa</dt><dd>{instrument.exchange}</dd></div>
+          <div><dt>Moeda de cotação</dt><dd>{instrument.currency}</dd></div>
+          {instrument.isin && <div><dt>ISIN</dt><dd>{instrument.isin}</dd></div>}
+          {instrument.instrument_type && <div><dt>Tipo de instrumento</dt><dd>{instrument.instrument_type}</dd></div>}
+        </dl>
         {instrument.primary_listing && <p className="muted">Listagem principal no fornecedor</p>}
         <MarketSessionDetails session={instrument.market_session}/>
         <ListingTradingStatus key={id} id={id}/>
@@ -207,6 +211,7 @@ export default function InstrumentPage({id, account, currency, initialView}: {
         <TickerHistory instrument={instrument} account={account} currency={currency}/>
         <MarketGlossary/>
       </details>}
+      {!instrument && <p role="status">{detailError ? 'Identificação indisponível.' : 'A obter identificação…'}</p>}
     </section>}
     {tab === 'daily' && <section className="panel instrument-history">
       <div className="asset-chart-heading">
@@ -223,9 +228,11 @@ export default function InstrumentPage({id, account, currency, initialView}: {
       </div>
       {rows.length > 0 && history && <>
         <Chart rows={rows} field={field} currency={instrument?.currency ?? ''} variant="instrument"
-          markDailyGaps markers={chartEvents.markers} zoomable/>
-        <p className="muted asset-chart-source">{history.source} · <time dateTime={last}>{chartDate(Date.parse(last ?? ''))}</time>
-          {instrument?.currency && Number.isFinite(lastClose) && ' · ' + chartAmount(lastClose, instrument.currency)}
+          periodMetric="price" markDailyGaps markers={chartEvents.markers} zoomable/>
+        <p className="muted asset-chart-source" aria-label="Cobertura do histórico">
+          <time dateTime={rows[0].date}>{chartDate(Date.parse(rows[0].date))}</time>
+          {last !== rows[0].date && <> a <time dateTime={last}>{chartDate(Date.parse(last ?? ''))}</time></>}
+          {' · '}{history.source}
           {history.stale && ' · Cache desatualizada'}
         </p>
         {(history.warning || history.coverage?.partial) && <ViewState kind="stale"

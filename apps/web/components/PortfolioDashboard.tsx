@@ -33,6 +33,7 @@ type History = {
   positions?: Record<string, string>;
   position_valuations?: Record<string, PositionValuation>;
   open_position_gain?: string | null;
+  open_position_return?: string | null;
   end_of_day_twr?: string | null;
   end_of_day_twr_series?: {date: string; factor: string}[];
 };
@@ -334,6 +335,8 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
               gainDirection < 0 ? 'portfolio-loss' : 'portfolio-gain' : undefined}>
               {privateView ? '••••' : purchaseGain == null ? '—' :
                 chartAmount(purchaseGain, currency, {signDisplay: 'exceptZero'})}
+              {!privateView && history?.open_position_return != null &&
+                ' · ' + chartAmount(Number(history.open_position_return) * 100, '%', {signDisplay: 'exceptZero'})}
             </strong>
           </div>
         </div>

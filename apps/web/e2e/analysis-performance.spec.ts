@@ -50,7 +50,7 @@ test('Deep Dive opens with merged exposure and makes the unclassified weight vis
   await page.getByRole('button', {name: 'TEST.US',exact: true}).click();
   await expect(segment).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('group', {name: 'Grupo selecionado'})).toContainText('62,5%');
-  await expect(page.getByText(/Direta.*100,00.*Via ETF.*25,00/)).toBeVisible();
+  await expect(page.locator('.allocation-exposure-breakdown')).toContainText(/Posição direta.*100,00.*Via ETFs.*25,00/);
   await page.getByText('Cadeias de fundos (1)').click();
   await expect(page.getByText(/ETF.US \(2026-02-01\).*TEST.US.*25,00/)).toBeVisible();
   await wheel.scrollIntoViewIfNeeded();
@@ -315,6 +315,14 @@ test('performance exposes period and switches value and return independently', a
   await expect(page.getByText(/2 datas comuns/)).toBeVisible();
   await page.getByText('Base e dividendos das referências', {exact: true}).click();
   await expect(page.getByText(/Ajustes de dividendos e splits do fornecedor/)).toBeVisible();
+});
+
+test('a range measured on the graph can become the performance interval', async ({page}) => {
+  await page.goto('/performance?account=demo');
+  await page.getByRole('button', {name: 'Valor', exact: true}).click();
+  await page.getByRole('img', {name: 'Histórico em USD, 2 observações'}).press('Shift+ArrowLeft');
+  await page.getByRole('button', {name: 'Analisar intervalo medido'}).click();
+  await expect(page).toHaveURL(/start=2026-01-02&end=2026-02-02/);
 });
 
 test('performance persists a custom range and distinguishes selected dates from available values', async ({page}) => {

@@ -9,10 +9,12 @@ type Report = {assets: Record<string, Record<keyof typeof columns, string>>; kno
   observed_total: string | null; unattributed: string | null; source: string; stale?: boolean;
   missing_dates: string[]; carried_dates: string[]; unconverted_dividends: Record<string, string>};
 
-export default function AllocationContributions({account, currency, end}: {account: string; currency: string; end: string}) {
+export default function AllocationContributions({account, currency, start, end}: {
+  account: string; currency: string; start?: string; end: string;
+}) {
   const initial = new Date(end + 'T00:00:00Z');
   initial.setUTCDate(initial.getUTCDate() - 30);
-  const [range, setRange] = useState({start: initial.toISOString().slice(0, 10), end});
+  const [range, setRange] = useState({start: start ?? initial.toISOString().slice(0, 10), end});
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{key: string; data?: Report; error?: string}>();
@@ -62,7 +64,8 @@ export default function AllocationContributions({account, currency, end}: {accou
           </p>)}
           {Object.keys(data.assets).length ? <div className="market-table" role="region" aria-label="Contribuições por posição" tabIndex={0}>
             <table><thead><tr><th scope="col">Posição</th>{Object.values(columns).map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-              <tbody>{Object.entries(data.assets).map(([ticker, row]) => <tr key={ticker}><th scope="row">{ticker}</th>
+              <tbody>{Object.entries(data.assets).sort(([, left], [, right]) => Math.abs(Number(right.total)) - Math.abs(Number(left.total)))
+                .map(([ticker, row]) => <tr key={ticker}><th scope="row">{ticker}</th>
                 {(Object.keys(columns) as (keyof typeof columns)[]).map(field => <td key={field}>{money(row[field])}</td>)}
               </tr>)}</tbody></table>
           </div> : <p>Sem contribuições calculáveis neste intervalo.</p>}
