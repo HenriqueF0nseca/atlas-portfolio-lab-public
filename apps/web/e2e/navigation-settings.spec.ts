@@ -18,9 +18,6 @@ test('settings shows textual health, preserves context and supports keyboard nav
   await expect(page.locator('#atlas-content')).toBeFocused();
 
   if (page.viewportSize()!.width <= 800) {
-    const shortcuts = page.getByRole('navigation', {name: 'Acesso rápido'});
-    await expect(shortcuts.getByRole('link', {name: 'Dividendos'})).toHaveAttribute('href', '/dividends?account=demo&currency=EUR');
-    await expect(shortcuts.getByRole('link')).toHaveCount(4);
     const menu = page.locator('.atlas-mobile-menu');
     const trigger = menu.locator('summary');
     await trigger.focus();
@@ -38,6 +35,22 @@ test('settings shows textual health, preserves context and supports keyboard nav
   await page.keyboard.press('Control+k');
   await expect(page).toHaveURL(/\/search$/);
   await expect(page.getByRole('textbox', {name: 'Pesquisar ativos'})).toBeFocused();
+});
+
+test('mobile shortcuts keep the account and currency and fit a narrow screen', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 800});
+  await page.route('**/api/v1/**', route => route.fulfill({json: []}));
+  await page.goto('/settings?account=demo&currency=EUR');
+  const shortcuts = page.getByRole('navigation', {name: 'Acesso rápido'});
+  const links = shortcuts.getByRole('link');
+  await expect(links).toHaveCount(4);
+  for (const link of await links.all()) {
+    await expect(link).toBeInViewport({ratio: 1});
+    expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await shortcuts.getByRole('link', {name: 'Dividendos'}).click();
+  await expect(page).toHaveURL(/\/dividends\?account=demo&currency=EUR$/);
+  await expect(shortcuts.getByRole('link', {name: 'Dividendos'})).toHaveAttribute('aria-current', 'page');
 });
 
 test('account preferences follow keyboard ordering and explicit portfolio URLs', async ({page}) => {

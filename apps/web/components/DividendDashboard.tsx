@@ -124,16 +124,7 @@ export default function DividendDashboard({account, currency, hidden, requestedP
   const peak = Math.max(0, ...buckets.map(bucket => Number(bucket.net) + Number(bucket.gross)));
   const timeline = scoped.filter(row => !activeMonth || row.date.startsWith(activeMonth))
     .sort((left, right) => future ? left.date.localeCompare(right.date) : right.date.localeCompare(left.date));
-  const rowsByMonth = new Map<string, Map<string, Event[]>>();
-  for (const row of timeline) {
-    const month = row.date.slice(0, 7);
-    const instruments = rowsByMonth.get(month) ?? new Map<string, Event[]>();
-    const group = instruments.get(row.id) ?? [];
-    group.push(row);
-    instruments.set(row.id, group);
-    rowsByMonth.set(month, instruments);
-  }
-  const needsQuantities = !hidden && !history && !future && timeline.some(row => !row.announced);
+  const needsQuantities = !history && !future && timeline.some(row => !row.announced);
   const eligibilityStart = new Date(Date.UTC(year - 1, 9, 1)).toISOString().slice(0, 10);
   const eligible = useReport<{data: EligibleDistribution[]; stale?: boolean}>(needsQuantities ?
     root + 'dividends?start=' + eligibilityStart + (year < currentYear ? '&end=' + year + '-12-31' : '') : undefined, attempt);
@@ -144,6 +135,20 @@ export default function DividendDashboard({account, currency, hidden, requestedP
         eligibleByPayment.set(record.id, eligibleByPayment.has(record.id) ? null : event);
       }
     }
+  }
+  const rowsByMonth = new Map<string, Map<string, Event[]>>();
+  for (const row of timeline) {
+    const month = row.date.slice(0, 7);
+    const groups = rowsByMonth.get(month) ?? new Map<string, Event[]>();
+    const linked = row.announced ? undefined : eligibleByPayment.get(row.key.slice(5));
+    const linkedPayment = linked?.payment_records?.[0]?.id;
+    const groupKey = row.announced ? row.key : JSON.stringify(
+      linkedPayment ? [row.id, 'event', linkedPayment] : [row.id, row.date, row.exDate],
+    );
+    const group = groups.get(groupKey) ?? [];
+    group.push(row);
+    groups.set(groupKey, group);
+    rowsByMonth.set(month, groups);
   }
   const nextPayment = announcements.filter(row => row.date >= today && (row.unit === unit || !row.unit))
     .sort((left, right) => left.date.localeCompare(right.date))[0];
@@ -303,7 +308,8 @@ export default function DividendDashboard({account, currency, hidden, requestedP
       </div>}
       {[...rowsByMonth].map(([key, instruments]) => <section key={key} className="dividend-timeline-month" aria-label={titleFor(key)}>
         <h3>{titleFor(key)}</h3>
-        <ul>{[...instruments].map(([id, events]) => {
+        <ul>{[...instruments].map(([groupKey, events]) => {
+          const id = events[0].id;
           const receipts = events.filter(row => !row.announced);
           const upcoming = events.filter(row => row.announced);
           const linked = receipts.length ? eligibleByPayment.get(receipts[0].key.slice(5)) : undefined;
@@ -317,7 +323,7 @@ export default function DividendDashboard({account, currency, hidden, requestedP
           const knownGross = upcoming.flatMap(row => row.amount == null || !row.unit ? [] : [row.amount]);
           const gross = knownGross.length ? money(dividendSum(knownGross)) : undefined;
           const unconfirmed = knownGross.length < upcoming.length;
-          return <li key={id} className="dividend-timeline-row" data-forecast-only={!receipts.length} style={assetColor(id)}>
+          return <li key={groupKey} className="dividend-timeline-row" data-forecast-only={!receipts.length} style={assetColor(id)}>
             <div className="dividend-timeline-asset"><span aria-hidden="true"/><div><Link href={(receipts[0] ?? events[0]).href}>{names[id] ?? id}</Link>
               {!!description.length && <small>{description.join(' · ')}</small>}</div></div>
             <div className="dividend-timeline-statuses">
