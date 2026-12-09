@@ -303,14 +303,23 @@ async def get_history(pid: str, start: date | None = None, end: date = Query(def
     snapshot = timeline.on_date(data[-1].pop('positions'), end) if data else {}
     breakdown = timeline.on_date(data[-1].pop('position_valuations'), end) if data else {}
     open_gain = None
+    open_return = None
     if breakdown and not data[-1].get('missing_sessions'):
         holdings = timeline.on_date(position_checkpoints.positions(ledger, end, splits=splits), end)
         rates = FxLookup(fx)
         open_gain = Decimal(0)
+        open_cost = Decimal(0)
         for symbol, mark in breakdown.items():
             native_currency = mark['local_currency']
-            gain = Decimal(mark['local_value']) - holdings[symbol]['cost']
-            open_gain += gain if native_currency == currency else rates.quote(end, native_currency, currency).convert(gain, currency)
+            cost = holdings[symbol]['cost']
+            gain = Decimal(mark['local_value']) - cost
+            if native_currency != currency:
+                quote = rates.quote(end, native_currency, currency)
+                gain, cost = quote.convert(gain, currency), quote.convert(cost, currency)
+            open_gain += gain
+            open_cost += cost
+        if open_cost > 0:
+            open_return = open_gain / open_cost
     for symbol, position in breakdown.items():
         observed_on = date.fromisoformat(position['price_date'])
         observed_listing = timeline.active(timeline.root(symbol), observed_on)
@@ -322,6 +331,7 @@ async def get_history(pid: str, start: date | None = None, end: date = Query(def
         components['valuation_components'] = valuation_components(
             ledger, prices, start, end, currency, fx, splits=splits, snapshots=position_checkpoints.snapshots)
     return {'data':data,'positions':snapshot,'position_valuations':breakdown,'open_position_gain':open_gain,
+            'open_position_return':open_return,
             'end_of_day_twr':str(twr) if twr is not None else None,
             'end_of_day_twr_series':twr_series,
             'source':valuation_source(metadata),'series':metadata, 'period': evaluation_period(requested_start, end, data), **components,

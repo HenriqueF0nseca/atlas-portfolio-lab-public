@@ -1509,6 +1509,7 @@ def test_gbp_valuation_joins_reference_rates_on_the_same_day(monkeypatch):
     assert [Decimal(row['value']) for row in result['data']] == [Decimal('160'), Decimal('176')]
     assert result['data'][1]['fx'] == {'pair': 'USDGBP', 'date': '2026-07-13', 'rate': '0.64', 'forward_filled': True}
     assert Decimal(result['open_position_gain']) == Decimal('32.9792')
+    assert Decimal(result['open_position_return']) == Decimal('32.9792') / Decimal('143.0208')
     benchmark = client.get('/api/v1/instruments/AMD.US/benchmark' + request)
     assert benchmark.status_code == 200, benchmark.text
     assert benchmark.json()['missing_fx'] == ['2026-07-14']

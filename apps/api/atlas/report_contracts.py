@@ -89,6 +89,7 @@ class HistoryReport(BaseModel):
     positions: dict[str, Decimal] = Field(default_factory=dict)
     position_valuations: dict[str, HoldingValuation] = Field(default_factory=dict)
     open_position_gain: Decimal | None = None
+    open_position_return: Decimal | None = None
     end_of_day_twr: Decimal | None = None
     end_of_day_twr_series: list[ReturnIndex] = Field(default_factory=list)
     valuation_components: list[ValuationComponent] = Field(default_factory=list)
