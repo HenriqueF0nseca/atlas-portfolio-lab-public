@@ -31,7 +31,7 @@ export default function AtlasHeader({hostedAccess}: {hostedAccess: boolean}) {
       setLeaving(false);
     }
   }
-  return <header className="atlas-header">
+  return <><header className="atlas-header">
     <details ref={menu} className="atlas-mobile-menu" onKeyDown={event => {
       if (event.key === 'Escape' && menu.current?.open) {
         closeMenu();
@@ -60,5 +60,5 @@ export default function AtlasHeader({hostedAccess}: {hostedAccess: boolean}) {
         {sessionError && <p role="alert">Não foi possível terminar sessão. Tenta novamente.</p>}
       </div>
     </details>}
-  </header>;
+  </header><AtlasNavigation compact onNavigate={closeMenu}/></>;
 }

@@ -18,6 +18,9 @@ test('settings shows textual health, preserves context and supports keyboard nav
   await expect(page.locator('#atlas-content')).toBeFocused();
 
   if (page.viewportSize()!.width <= 800) {
+    const shortcuts = page.getByRole('navigation', {name: 'Acesso rápido'});
+    await expect(shortcuts.getByRole('link', {name: 'Dividendos'})).toHaveAttribute('href', '/dividends?account=demo&currency=EUR');
+    await expect(shortcuts.getByRole('link')).toHaveCount(4);
     const menu = page.locator('.atlas-mobile-menu');
     const trigger = menu.locator('summary');
     await trigger.focus();

@@ -94,6 +94,7 @@ main {margin-left:var(--rail-width);padding:0 var(--page-gutter) 50px;max-width:
 .atlas-session a:hover,.atlas-session form button:hover {background:var(--hover)}
 .atlas-header {flex-wrap:wrap}
 .atlas-mobile-menu {display:none}
+.atlas-quick-navigation {display:none}
 .skip-link {position:fixed;top:8px;left:8px;z-index:10;translate:0 -160%;padding:12px;background:var(--action);color:var(--action-text);border-radius:6px}
 .skip-link:focus {translate:0 0}
 kbd {padding:5px;border:1px solid var(--border-strong);border-radius:4px;margin-left:8px}
@@ -178,6 +179,11 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   .atlas-mobile-menu[open] summary {color:var(--accent);border-color:var(--accent)}
   .atlas-mobile-menu .atlas-navigation {position:absolute;inset:100% auto auto 0;z-index:5;width:min(100%,260px);max-height:70vh;padding:8px;background:var(--sidebar);border:1px solid var(--border);border-radius:8px;gap:8px}
   .atlas-mobile-menu .atlas-nav-group a {display:flex;align-items:center;min-height:44px}
+  .atlas-quick-navigation {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;
+    margin:0 0 16px;padding-bottom:4px;border-bottom:1px solid var(--border)}
+  .atlas-quick-navigation a {display:grid;place-items:center;min-height:44px;padding:3px;
+    border-radius:var(--control-radius);font-size:clamp(10px,2.9vw,13px);text-align:center;overflow-wrap:anywhere}
+  .atlas-quick-navigation a[aria-current="page"] {color:var(--accent);background:var(--input);font-weight:700}
   .panel {padding:16px}
   .row {flex-wrap:wrap;gap:12px}
   form {grid-template-columns:1fr}
@@ -295,6 +301,9 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .allocation-group-row button {text-align:left;white-space:normal;padding:4px}
 .allocation-group-row b,.allocation-contributors li span {margin-left:auto;white-space:nowrap}
 .allocation-contributors {padding-left:16px}
+.allocation-exposure-breakdown {display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0}
+.allocation-exposure-breakdown dt {color:var(--text-muted);font-size:var(--type-detail)}
+.allocation-exposure-breakdown dd {margin:2px 0 0;font-weight:650;font-variant-numeric:tabular-nums}
 .investment-filters {display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;padding-bottom:14px;border-bottom:1px solid var(--border)}
 .investment-filters label {min-width:0;max-width:100%}
 .investment-filters select {min-height:44px;padding:8px 10px}
@@ -405,6 +414,9 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .dividend-overview .dividend-overview-link {width:max-content;min-height:44px;padding-inline:0;color:var(--accent);background:transparent;border-color:transparent;text-align:left;font-size:13px}
 .dividend-dashboard {font-variant-numeric:tabular-nums;min-width:0;container-type:inline-size}
 .dividend-dashboard-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.dividend-month-snapshot {display:flex;flex-wrap:wrap;gap:12px 32px;padding:0 0 14px;margin:0 0 14px;border-bottom:1px solid var(--border)}
+.dividend-month-snapshot h2,.dividend-month-snapshot h3 {margin:0 0 4px;font-size:var(--type-detail);color:var(--text-muted)}
+.dividend-month-snapshot p {margin:0;font-variant-numeric:tabular-nums}
 .dividend-dashboard-metrics div {min-width:0;display:grid;align-content:start;gap:4px;padding:12px;background:var(--input);border-radius:8px}
 .dividend-dashboard-metrics dt,.dividend-dashboard-metrics small {color:var(--text-muted);font-size:var(--type-detail)}
 .dividend-dashboard-metrics dd {margin:0;color:var(--text-strong);font-size:clamp(16px,2vw,22px);font-weight:700;overflow-wrap:anywhere}

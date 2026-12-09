@@ -26,6 +26,9 @@ test('dividends open on monthly bars and a timeline, and keep net receipts separ
   const chart = dashboard.getByRole('group', {name: 'Dividendos por mês'});
   const timeline = dashboard.getByRole('region', {name: 'Pagamentos de dividendos'});
   await expect(chart.getByRole('button')).toHaveCount(12);
+  const snapshot = dashboard.getByRole('region', {name: 'Este mês em dividendos'});
+  await expect(snapshot).toContainText(/Recebido.*5,00/);
+  await expect(snapshot).toContainText(/Próximo pagamento anunciado.*FUND.TEST/);
   await expect(timeline.getByText('FUND.TEST')).toBeVisible();
   await expect(timeline.getByRole('link', {name: 'Empresa de teste'})).toBeVisible();
   const june = chart.getByRole('button', {name: /junho/i});
@@ -42,8 +45,7 @@ test('dividends open on monthly bars and a timeline, and keep net receipts separ
   await expect(dashboard.getByRole('tooltip')).toHaveCount(0);
   expect(await dashboard.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
   await page.screenshot({path: test.info().outputPath('dividendos-claro.png'), fullPage: true, style: 'nextjs-portal {display:none}'});
-  await page.evaluate(() => localStorage.setItem('atlas.theme', 'dark'));
-  await page.reload();
+  await page.getByRole('button', {name: 'Modo escuro', exact: true}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(timeline.getByText('FUND.TEST')).toBeVisible();
   await page.screenshot({path: test.info().outputPath('dividendos-escuro.png'), fullPage: true, style: 'nextjs-portal {display:none}'});

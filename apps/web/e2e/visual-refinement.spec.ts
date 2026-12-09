@@ -110,13 +110,13 @@ test('trade, import and cash forms follow their visible keyboard order', async (
   await expect(page.getByLabel('Destino da importação')).toBeEnabled();
   await importSummary.focus();
   await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Carregar ficheiro de transações')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.getByLabel('Destino da importação')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Nome da nova conta')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Formato do lote')).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Carregar ficheiro de transações')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Transações e dividendos em JSON')).toBeFocused();
 

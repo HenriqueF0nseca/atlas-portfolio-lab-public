@@ -145,7 +145,9 @@ export default function DividendDashboard({account, currency, hidden, requestedP
       }
     }
   }
-  const names = useInstrumentNames(scoped.map(row => row.id));
+  const nextPayment = announcements.filter(row => row.date >= today && (row.unit === unit || !row.unit))
+    .sort((left, right) => left.date.localeCompare(right.date))[0];
+  const names = useInstrumentNames([...scoped.map(row => row.id), ...(nextPayment ? [nextPayment.id] : [])]);
   const selectedData = activeMonth ? buckets.filter(bucket => bucket.key === activeMonth) : buckets;
   const totalNet = dividendSum(selectedData.map(bucket => bucket.net));
   const totalGross = dividendSum(selectedData.map(bucket => bucket.gross));
@@ -153,14 +155,17 @@ export default function DividendDashboard({account, currency, hidden, requestedP
   const cagr = paid?.data ? dividendCagr(onlyReceipts.flatMap(row => row.amount == null ? [] : [{date: row.date, amount: row.amount}]),
     metrics?.growth?.inception, currentYear, earliest) : undefined;
   const money = (amount: string) => dividendMoney(amount, unit, hidden);
+  const thisMonth = today.slice(0, 7);
+  const monthNet = dividendSum(onlyReceipts.filter(row => row.date.startsWith(thisMonth))
+    .map(row => row.amount!));
   const rate = (value?: number) => value === undefined ? '—' : hidden ? '••••' : percentage.format(value);
   const loadError = paid?.error || projection?.error;
   const changePeriod = (period: string) => update({divPeriod: period, divMonth: undefined});
   const yearOptions = Array.from({length: 11}, (_, index) => currentYear + 1 - index);
   const periodTitle = history ? 'Desde ' + earliest : future ? 'Próximos 12 meses' : String(year);
   const titleFor = (key: string) => key.length === 4 ? key : dividendMonthName(Number(key.slice(0, 4)), Number(key.slice(5)) - 1) + ' de ' + key.slice(0, 4);
-  const tooltipBucket = hidden || future ? undefined : buckets.find(bucket => bucket.key === tooltip?.key);
-  const tooltipReceipts = tooltipBucket?.segments.filter(segment => !segment.announced) ?? [];
+  const tooltipBucket = hidden ? undefined : buckets.find(bucket => bucket.key === tooltip?.key);
+  const tooltipPayments = tooltipBucket?.segments.filter(segment => segment.announced === future) ?? [];
   const activeBucket = buckets.find(bucket => bucket.key === activeMonth);
   const selectedAssets = new Map<string, {paid?: string; announced?: string; pending?: boolean}>();
   for (const segment of activeBucket?.segments ?? []) {
@@ -173,7 +178,7 @@ export default function DividendDashboard({account, currency, hidden, requestedP
     }
   }
   function showTooltip(key: string, target: HTMLButtonElement) {
-    if (hidden || future) return;
+    if (hidden) return;
     const chart = target.closest('.dividend-dashboard-chart')?.getBoundingClientRect();
     if (!chart) return;
     const bar = target.getBoundingClientRect();
@@ -181,6 +186,17 @@ export default function DividendDashboard({account, currency, hidden, requestedP
   }
 
   return <section className="dividend-dashboard" aria-label="Painel de dividendos">
+    <section className="dividend-month-snapshot" aria-label="Este mês em dividendos">
+      <div><h2>{titleFor(thisMonth)}</h2>
+        <p>Recebido líquido <strong>{paid?.data ? money(monthNet) : '—'}</strong></p>
+      </div>
+      <div><h3>Próximo pagamento anunciado</h3>
+        {nextPayment ? <p><Link href={nextPayment.href}>{names[nextPayment.id] ?? nextPayment.id}</Link>
+          {' · '}<time dateTime={nextPayment.date}>{dividendDate(nextPayment.date)}</time>
+          {nextPayment.amount != null && nextPayment.unit && <> · <strong>{money(nextPayment.amount)}</strong> bruto</>}</p> :
+          <p>{projection?.data ? 'Sem data anunciada nesta moeda.' : projection?.error ? 'Anúncios indisponíveis.' : 'A obter anúncios…'}</p>}
+      </div>
+    </section>
     <dl className="dividend-dashboard-metrics">
       <div><dt>Total líquido recebido</dt><dd>{paid?.data ? money(dividendSum(onlyReceipts.map(row => row.amount!))) : '—'}</dd>
         <small>Desde {earliest}</small></div>
@@ -250,10 +266,11 @@ export default function DividendDashboard({account, currency, hidden, requestedP
       {tooltip && tooltipBucket && <div id={tooltipId} role="tooltip" className="dividend-bar-tooltip"
         style={{'--tooltip-x': tooltip.left + 'px', top: tooltip.top} as CSSProperties}>
         <strong>{titleFor(tooltipBucket.key)}</strong>
-        <span>Recebido líquido por ativo</span>
-        {tooltipReceipts.length ? <ul>
-          {tooltipReceipts.map(row => <li key={row.id}><span>{names[row.id] ?? row.id}</span><b>{money(row.amount)}</b></li>)}
-        </ul> : <span>{paid?.data ? 'Sem pagamentos recebidos' : 'Pagamentos indisponíveis'}</span>}
+        <span>{future ? 'Anunciado bruto por ativo' : 'Recebido líquido por ativo'}</span>
+        {tooltipPayments.length ? <ul>
+          {tooltipPayments.map(row => <li key={row.id}><span>{names[row.id] ?? row.id}</span><b>{money(row.amount)}</b></li>)}
+        </ul> : <span>{future ? projection?.data ? 'Sem montantes anunciados' : 'Anúncios indisponíveis' :
+          paid?.data ? 'Sem pagamentos recebidos' : 'Pagamentos indisponíveis'}</span>}
       </div>}
       {activeBucket && !hidden && <section className="dividend-month-breakdown" aria-label="Totais por ativo no mês selecionado">
         <h3>{titleFor(activeBucket.key)}</h3>

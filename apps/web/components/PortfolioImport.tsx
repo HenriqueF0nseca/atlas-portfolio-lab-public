@@ -326,7 +326,6 @@ export default function PortfolioImport({accounts = [], onImported}: {
     <h2>Importação em lote</h2>
     <details>
       <summary>Importar transações e dividendos</summary>
-      {!automatic && format !== 'xtb' && <p>Carrega o extrato da corretora e escolhe a conta de destino.</p>}
       <form ref={formRef} onSubmit={submit} onChange={event => {
         if (event.target === fileInput.current) return;
         setPreview(undefined);
@@ -334,6 +333,12 @@ export default function PortfolioImport({accounts = [], onImported}: {
         setError('');
         setMappingNotice('');
       }}>
+        <label>Carregar ficheiro de transações<input ref={fileInput} type="file" name="trade-file"
+          accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy}
+          aria-describedby={(automatic || format === 'xtb') && batchInvalid ? descriptions : undefined} onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            if (file) void loadTradeFile(file);
+          }}/></label>
         <label>Destino da importação<select value={destination} disabled={busy} onChange={event => setDestination(event.target.value)}>
           <option value="">Criar conta</option>{accounts.filter(account => !account.archived_at && account.id !== 'aggregated').map(account =>
             <option key={account.id} value={account.id}>{account.name}</option>)}
@@ -347,12 +352,6 @@ export default function PortfolioImport({accounts = [], onImported}: {
           setReviewedFile(undefined); setDividendsOnly(false);
         }}><option value="json">JSON</option><option value="csv">CSV de transações</option>
           <option value="xtb">Excel da XTB</option></select></label>}
-        <label>Carregar ficheiro de transações<input ref={fileInput} type="file" name="trade-file"
-          accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy}
-          aria-describedby={(automatic || format === 'xtb') && batchInvalid ? descriptions : undefined} onChange={event => {
-            const file = event.currentTarget.files?.[0];
-            if (file) void loadTradeFile(file);
-          }}/></label>
         {readingFile && <p role="status">A ler o ficheiro…</p>}
         {fileName && <p role="status">Ficheiro lido · <bdi>{fileName}</bdi></p>}
         {brokerFile ? <p role="status">Compras e vendas lidas · {brokerFile.trades.length}.

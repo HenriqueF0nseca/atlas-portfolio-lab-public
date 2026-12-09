@@ -13,11 +13,11 @@ const groups = [
     ['/notifications', 'Notificações'], ['/settings', 'Definições']]},
 ];
 
-export default function AtlasNavigation({onNavigate}: {onNavigate?: () => void}) {
-  return <Suspense><NavigationLinks onNavigate={onNavigate}/></Suspense>;
+export default function AtlasNavigation({onNavigate, compact}: {onNavigate?: () => void; compact?: boolean}) {
+  return <Suspense><NavigationLinks onNavigate={onNavigate} compact={compact}/></Suspense>;
 }
 
-function NavigationLinks({onNavigate}: {onNavigate?: () => void}) {
+function NavigationLinks({onNavigate, compact}: {onNavigate?: () => void; compact?: boolean}) {
   const pathname = usePathname();
   const current = useSearchParams();
   const context = new URLSearchParams();
@@ -26,6 +26,11 @@ function NavigationLinks({onNavigate}: {onNavigate?: () => void}) {
     if (value) context.set(key, value);
   }
   const query = context.toString();
+  if (compact) return <nav className="atlas-quick-navigation" aria-label="Acesso rápido">
+    {groups[0].links.filter(([href]) => ['/portfolio', '/performance', '/dividends', '/transactions'].includes(href))
+      .map(([href, label]) => <Link key={href} href={query ? href + '?' + query : href}
+        aria-current={pathname === href ? 'page' : undefined} onClick={onNavigate}>{label}</Link>)}
+  </nav>;
   return <nav className="atlas-navigation" aria-label="Navegação principal">
     {groups.map(group => <div className="atlas-nav-group" key={group.label}>
       <span>{group.label}</span>
