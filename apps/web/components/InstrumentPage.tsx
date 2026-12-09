@@ -28,6 +28,8 @@ type History = {data: Record<string, string>[]; source: string; as_of?: string; 
   ranges?: PriceRanges;
   cache_age_seconds?: number; cache_ttl_seconds?: number;
   coverage?: {first: string | null; last: string | null; requested_start: string; partial?: boolean;
+    start_status?: 'provider_limited' | 'partial_cache' | 'ticker_changed' | 'unknown_start' | 'observed' | 'no_observations';
+    ticker_since?: string | null;
     gaps: {after: string; before: string; days_without_observations: number}[]; missing_sessions?: string[]}};
 const periods = { '1M': 30, '3M': 90, '1A': 365, '5A': 1826, 'Máximo': Infinity } as const;
 type Period = keyof typeof periods;
@@ -150,6 +152,22 @@ export default function InstrumentPage({id, account, currency, initialView}: {
   const cutoff = last && period !== 'Máximo' ?
     new Date(Date.parse(last + 'T00:00:00Z') - periods[period] * 86400000).toISOString().slice(0, 10) : '';
   const rows = history?.data.filter(row => row.date >= cutoff) ?? [];
+  const missingSessions = history?.coverage?.missing_sessions?.filter(day => day >= cutoff) ?? [];
+  const missingWithin = missingSessions.filter(day => last && day < last);
+  const missingAfter = missingSessions.length - missingWithin.length;
+  const startStatus = history?.coverage?.start_status;
+  const coverageNotes = [
+    startStatus === 'provider_limited' && 'O fornecedor limitou o pedido ao intervalo anual.',
+    startStatus === 'partial_cache' && 'Último intervalo guardado tem cobertura parcial.',
+    startStatus === 'ticker_changed' && history?.coverage?.ticker_since &&
+      'Código atual em uso desde ' + chartDate(Date.parse(history.coverage.ticker_since)) + '.',
+    startStatus === 'unknown_start' && (!cutoff || cutoff < (history?.coverage?.first ?? '')) &&
+      'O fornecedor devolveu um intervalo mais curto. Início da listagem por confirmar.',
+    missingWithin.length > 0 && (missingWithin.length === 1
+      ? '1 sessão sem fecho dentro do intervalo.' : missingWithin.length + ' sessões sem fecho dentro do intervalo.'),
+    missingAfter > 0 && (missingAfter === 1
+      ? '1 sessão após o último fecho.' : missingAfter + ' sessões após o último fecho.'),
+  ].filter(Boolean);
   const chartEvents = useInstrumentChartEvents(id, tab === 'daily' ? rows[0]?.date : undefined, last);
   const priceExport = rows[0] && last ? new URLSearchParams({
     start: rows[0].date, end: last, basis: adjusted ? 'adjusted' : 'raw',
@@ -228,13 +246,16 @@ export default function InstrumentPage({id, account, currency, initialView}: {
       </div>
       {rows.length > 0 && history && <>
         <Chart rows={rows} field={field} currency={instrument?.currency ?? ''} variant="instrument"
-          periodMetric="price" markDailyGaps markers={chartEvents.markers} zoomable/>
+          periodMetric="price" markDailyGaps missingDates={missingWithin.length ? missingWithin : undefined} markers={chartEvents.markers} zoomable/>
         <p className="muted asset-chart-source" aria-label="Cobertura do histórico">
           <time dateTime={rows[0].date}>{chartDate(Date.parse(rows[0].date))}</time>
           {last !== rows[0].date && <> a <time dateTime={last}>{chartDate(Date.parse(last ?? ''))}</time></>}
           {' · '}{history.source}
           {history.stale && ' · Cache desatualizada'}
         </p>
+        {coverageNotes.length > 0 && <ul className="asset-coverage-notes muted">
+          {coverageNotes.map(note => <li key={String(note)}>{note}</li>)}
+        </ul>}
         {(history.warning || history.coverage?.partial) && <ViewState kind="stale"
           title={history.coverage?.partial ? 'Histórico parcial' : 'Atualização indisponível'}>
           {history.warning && <p>{history.warning}</p>}

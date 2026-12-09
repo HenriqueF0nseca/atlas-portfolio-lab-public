@@ -34,6 +34,28 @@ def daily_bar(row):
     return result
 
 
+def describe_price_coverage(coverage, *, access_limited=False, ticker_since=None):
+    observed = date.fromisoformat(coverage['first']) if coverage['first'] else None
+    requested = coverage['requested_start']
+    if access_limited:
+        status = 'provider_limited'
+    elif coverage['partial']:
+        status = 'partial_cache'
+    elif observed is None:
+        status = 'no_observations'
+    elif ticker_since and requested < ticker_since <= observed:
+        status = 'ticker_changed'
+    elif (observed - requested).days > 7:
+        status = 'unknown_start'
+    else:
+        status = 'observed'
+    last = date.fromisoformat(coverage['last']) if coverage['last'] else None
+    missing = coverage['missing_sessions']
+    after_last = sum(day > last for day in missing) if last else 0
+    return {**coverage, 'start_status': status, 'ticker_since': ticker_since,
+            'missing_between': len(missing) - after_last, 'missing_after_last': after_last}
+
+
 def price_ranges(result, end):
     rows = result['data']
     if not rows:

@@ -1489,7 +1489,9 @@ def test_gbp_valuation_joins_reference_rates_on_the_same_day(monkeypatch):
         assert symbol == 'AMD.US'
         return {'data': [{'date': '2026-07-13', 'close': '250', 'adjusted_close': '250'},
                          {'date': '2026-07-14', 'close': '275', 'adjusted_close': '275'}],
-                'source': 'EODHD', 'stale': False, 'fetched_at': '2026-07-14T21:00:00+00:00'}
+                'source': 'EODHD', 'stale': False, 'fetched_at': '2026-07-14T21:00:00+00:00',
+                'coverage': {'first': '2026-07-13', 'last': '2026-07-14', 'requested_start': start,
+                             'partial': False, 'missing_sessions': []}}
 
     async def reference(unit, start, end):
         rates = [{'date': '2026-07-13', 'close': '1.25' if unit == 'USD' else '0.8'}]

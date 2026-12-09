@@ -1,6 +1,18 @@
 from datetime import date
 
-from atlas.market_prices import daily_bar, price_ranges
+from atlas.market_prices import daily_bar, describe_price_coverage, price_ranges
+
+
+def test_price_coverage_distinguishes_known_limits_from_unknown_start():
+    coverage = {'requested_start': date(2020, 1, 1), 'first': '2026-01-02', 'last': '2026-01-08',
+                'partial': False, 'missing_sessions': [date(2026, 1, 5), date(2026, 1, 9)]}
+    unknown = describe_price_coverage(coverage)
+    assert unknown['start_status'] == 'unknown_start'
+    assert unknown['missing_between'] == 1
+    assert unknown['missing_after_last'] == 1
+    assert describe_price_coverage(coverage, ticker_since=date(2026, 1, 2))['start_status'] == 'ticker_changed'
+    assert describe_price_coverage({**coverage, 'partial': True})['start_status'] == 'partial_cache'
+    assert describe_price_coverage(coverage, access_limited=True)['start_status'] == 'provider_limited'
 
 
 def test_price_ranges_preserve_raw_extremes_dates_and_incomplete_coverage():

@@ -21,7 +21,7 @@ from .fundamentals import listing_class
 from .ledger_queries import listing_history
 from .listing_history import NewListingRename
 from .market_capabilities import InstrumentCapabilities, instrument_capabilities
-from .market_prices import price_ranges, price_series_csv
+from .market_prices import describe_price_coverage, price_ranges, price_series_csv
 from .market_services import (
     DailyCurrency,
     archive_etf_profile,
@@ -309,15 +309,20 @@ async def prices(symbol:str,start:date | None=None,end:date=Query(default_factor
     instrument(db,symbol)
     start = start or end - timedelta(days=3652)
     interval(start,end)
+    access_limited = False
     try:
         result = await get_prices(db, symbol, start, end, allow_partial_cache=True)
     except ProviderAccessError:
         if (end - start).days < 365:
             raise
         result = await get_prices(db,symbol,end - timedelta(days=364),end)
+        access_limited = True
         result = {**result, 'coverage': {**result['coverage'], 'requested_start': start, 'partial': True},
                   'warning': 'O fornecedor limitou o acesso ao intervalo alargado. Mostra-se o intervalo anual disponível.'}
-    return {**result, 'ranges': price_ranges(result, end)}
+    previous = listing_history(db).previous.get(symbol)
+    coverage = describe_price_coverage(result['coverage'], access_limited=access_limited,
+                                       ticker_since=previous.effective if previous else None)
+    return {**result, 'coverage': coverage, 'ranges': price_ranges(result, end)}
 
 
 @router.get('/api/v1/instruments/{symbol}/prices.csv', response_class=Response, responses=CSV_RESPONSE)

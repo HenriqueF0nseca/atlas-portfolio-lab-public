@@ -14,7 +14,8 @@ test('a provider outage offers a shorter query and labels cached closes', async 
     expect(url.searchParams.get('end')).toBe('2026-12-08');
     return route.fulfill({json: {
       source: 'FIXTURE', stale: true, warning: 'A mostrar os fechos já guardados.',
-      coverage: {first: '2026-12-03', last: '2026-12-04', requested_start: '2026-11-08', partial: true, gaps: []},
+      coverage: {first: '2026-12-03', last: '2026-12-04', requested_start: '2026-11-08', partial: true, gaps: [],
+        start_status: 'partial_cache', missing_sessions: ['2026-12-07'], missing_after_last: 1},
       data: [{date: '2026-12-03', close: '100'}, {date: '2026-12-04', close: '103'}],
     }});
   });
@@ -25,6 +26,8 @@ test('a provider outage offers a shorter query and labels cached closes', async 
   await expect(page.getByRole('img', {name: 'Histórico em USD, 2 observações'})).toBeVisible();
   await expect(page.getByLabel('Cobertura do histórico').locator('time')).toHaveCount(2);
   await expect(page.getByText('Histórico parcial', {exact: true})).toBeVisible();
+  await expect(page.getByText('Último intervalo guardado tem cobertura parcial.')).toBeVisible();
+  await expect(page.getByText('1 sessão após o último fecho.')).toBeVisible();
   await expect(page.getByText('nas observações disponíveis')).toBeVisible();
   await expect(historyAlert).toHaveCount(0);
 });
