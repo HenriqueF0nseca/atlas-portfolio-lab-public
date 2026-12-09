@@ -16,6 +16,8 @@ type ImportResult = {id: string; name: string; transactions: number; payments: n
 type ImportIssue = {category: string; line: number | null; instrument?: string; field?: string; message: string};
 type ImportPreview = {ready: {transactions: number; payments: number}; errors: ImportIssue[]; warnings: ImportIssue[];
   preview_token?: string; duplicates?: ImportIssue[]};
+type ImportPayload = {name?: string; transactions: unknown[]; payments: unknown[]};
+type ImportCategory = 'transactions' | 'payments';
 type CsvImportFormat = {column_count: number; decimal: CsvDecimal; mapping: TradeCsvMapping};
 const separatorLabels: Record<CsvSeparator, string> = {',': 'Vírgula', ';': 'Ponto e vírgula', '\t': 'Tabulação'};
 const xtbExclusionLabels: Record<XtbExclusion, string> = {depositsAndWithdrawals: 'Depósitos e levantamentos',
@@ -26,13 +28,19 @@ const csvLabels: Record<TradeCsvField, string> = {instrument_id: 'Código do ati
   fee_currency: 'Moeda da comissão', executed_at: 'Hora de execução', day_order: 'Ordem no dia',
   import_source: 'Origem da referência', external_reference: 'Referência externa'};
 
-function Issues({title, rows, id, focus}: {title: string; rows: ImportIssue[]; id?: string; focus?: (row: ImportIssue) => void}) {
+function Issues({title, rows, id, focus, exclude}: {
+  title: string; rows: ImportIssue[]; id?: string; focus?: (row: ImportIssue) => void;
+  exclude?: (index: number) => void;
+}) {
   if (!rows.length) return null;
   return <div id={id}><h3>{title}</h3><ul className={focus && 'transaction-errors'}>{rows.map((row, index) => {
     const category = row.category === 'payments' ? 'Pagamentos' : row.category === 'transactions' ? 'Transações' : 'Lote';
     const message = [category, row.line && 'Linha ' + row.line, row.instrument,
       row.field && (csvLabels[row.field as TradeCsvField] ?? row.field), row.message].filter(Boolean).join(' · ');
-    return <li key={index}>{focus ? <button type="button" onClick={() => focus(row)}>{message}</button> : message}</li>;
+    return <li key={index}>{focus ? <button type="button" onClick={() => focus(row)}>{message}</button> : message}
+      {exclude && row.line && (row.category === 'transactions' || row.category === 'payments') &&
+        <button type="button" className="import-issue-exclude" onClick={() => exclude(index)}>Excluir linha {row.line}</button>}
+    </li>;
   })}</ul></div>;
 }
 
@@ -63,7 +71,8 @@ export default function PortfolioImport({accounts = [], onImported}: {
     xtb.payments.some(row => !row.currency || row.taxes.some(tax => !tax.currency)));
   const [mapping, setMapping] = useState<TradeCsvMapping>({});
   const [mappingNotice, setMappingNotice] = useState('');
-  const request = useRef<{fingerprint: string; path: string; payload: object} | null>(null);
+  const request = useRef<{fingerprint: string; path: string; payload: ImportPayload & {request_id: string};
+    originalLines?: Record<ImportCategory, number[]>; excluded?: number} | null>(null);
   const pending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -73,9 +82,12 @@ export default function PortfolioImport({accounts = [], onImported}: {
   }, [xtb, brokerFile, destination, dividendsOnly]);
   const physicalLine = (issue: ImportIssue) => {
     if (!issue.line) return issue;
-    const row = issue.category === 'payments' && format === 'xtb' ? xtb?.payments[issue.line - 1]
-      : issue.category === 'transactions' && (xtb?.trades[issue.line - 1] ?? brokerFile?.trades[issue.line - 1] ?? csv?.rows[issue.line - 1]);
-    return {...issue, line: row ? row.line : issue.line};
+    const category = issue.category;
+    if (category !== 'transactions' && category !== 'payments') return issue;
+    const index = request.current?.originalLines?.[category][issue.line - 1] ?? issue.line - 1;
+    const row = category === 'payments' ? xtb?.payments[index]
+      : xtb?.trades[index] ?? brokerFile?.trades[index] ?? csv?.rows[index];
+    return {...issue, line: row ? row.line : index + 1};
   };
   const formatErrors = validation.map(physicalLine);
   const previewErrors = (preview?.errors ?? []).map(physicalLine);
@@ -226,7 +238,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
     setValidation([]);
     pending.current = true;
     setBusy(true);
-    let payload;
+    let payload: ImportPayload;
     try {
       const account = destination ? {} : {name: String(data.get('account')).trim()};
       if (brokerFile) {
@@ -286,6 +298,38 @@ export default function PortfolioImport({accounts = [], onImported}: {
             field: typeof field === 'string' ? field : undefined, message: issue.msg};
         }));
       } else setError((failure as Error).message);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function excludeFromPreview(issue: ImportIssue) {
+    const active = request.current;
+    const {category, line} = issue;
+    if (!active || !line || pending.current || (category !== 'transactions' && category !== 'payments')) return;
+    if (active.payload.transactions.length + active.payload.payments.length <= 1) {
+      setError('O lote precisa de pelo menos uma operação. Podes limpar o lote para escolher outro ficheiro.');
+      return;
+    }
+    const originalLines = active.originalLines ?? {
+      transactions: active.payload.transactions.map((_, index) => index),
+      payments: active.payload.payments.map((_, index) => index),
+    };
+    const payload = {...active.payload, request_id: crypto.randomUUID(),
+      [category]: active.payload[category].filter((_, index) => index !== line - 1)};
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const checked = await api(active.path + '/preview', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+      });
+      request.current = {...active, payload, fingerprint: '', excluded: (active.excluded ?? 0) + 1,
+        originalLines: {...originalLines, [category]: originalLines[category].filter((_, index) => index !== line - 1)}};
+      setPreview(checked);
+    } catch (failure) {
+      setError((failure as Error).message);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -448,6 +492,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
       <Issues title="Erros de formato" rows={formatErrors} id={id + '-format'} focus={focusIssue}/>
       {preview && <section aria-label="Pré-visualização da importação">
         <p role="status">Operações validadas · {preview.ready.transactions}. Pagamentos validados · {preview.ready.payments}.</p>
+        {!!request.current?.excluded && <p role="status">Linhas excluídas nesta revisão · {request.current.excluded}.</p>}
         {(preview.errors.length > 0 || preview.warnings.length > 0 || Boolean(preview.duplicates?.length)) &&
           <p>Já registadas · {preview.duplicates?.length ?? 0}. Avisos · {preview.warnings.length}.
             {' '}Erros a corrigir · {preview.errors.length}.</p>}
@@ -462,8 +507,10 @@ export default function PortfolioImport({accounts = [], onImported}: {
             {payment.withheld_tax && ' · Retenção ' + payment.withheld_tax + ' ' + payment.currency}
           </li>)}</ul>
         </details>}
-        <Issues title="Erros a corrigir" rows={previewErrors} id={id + '-review'} focus={focusIssue}/>
-        <Issues title="Avisos da importação" rows={preview.warnings.map(physicalLine)}/>
+        <Issues title="Erros a corrigir" rows={previewErrors} id={id + '-review'} focus={focusIssue}
+          exclude={busy ? undefined : index => void excludeFromPreview(preview.errors[index])}/>
+        <Issues title="Avisos da importação" rows={preview.warnings.map(physicalLine)}
+          exclude={busy ? undefined : index => void excludeFromPreview(preview.warnings[index])}/>
         <Issues title="Operações já registadas" rows={(preview.duplicates ?? []).map(physicalLine)}/>
         <button type="button" disabled={busy || Boolean(preview.errors.length) ||
           preview.ready.transactions + preview.ready.payments === 0} onClick={confirm}>Confirmar importação</button>

@@ -325,6 +325,36 @@ test('CSV validation errors can be downloaded with the original physical line', 
   expect(report.errors).toMatchObject([{line: 3, field: 'currency'}]);
 });
 
+test('import review can exclude one operation and keep its original line numbers', async ({page}) => {
+  let latestPreviewId = '';
+  await page.route('**/api/v1/portfolio-imports/preview', route => {
+    const body = route.request().postDataJSON();
+    latestPreviewId = body.request_id;
+    const issue = body.transactions.length === 2;
+    return route.fulfill({json: {ready: {transactions: 1, payments: 0}, warnings: [],
+      errors: issue ? [{category: 'transactions', line: 1, field: 'currency', message: 'Moeda inválida para o listing.'}] : [],
+      preview_token: issue ? 'original' : 'revisto'}});
+  });
+  await page.route('**/api/v1/portfolio-imports', route => {
+    const body = route.request().postDataJSON();
+    expect(body.request_id).toBe(latestPreviewId);
+    expect(body.preview_token).toBe('revisto');
+    expect(body.transactions).toMatchObject([{instrument_id: 'AMD.US', currency: 'USD'}]);
+    return route.fulfill({json: {id: 'demo', name: 'Lote fictício', transactions: 1, payments: 0}});
+  });
+  await page.goto('/transactions?account=demo');
+  await page.getByText('Importar transações e dividendos', {exact: true}).press('Enter');
+  await page.getByLabel('Nome da nova conta').fill('Lote fictício');
+  await page.getByLabel('Formato do lote').selectOption('csv');
+  await page.getByLabel('Transações em CSV').fill('instrument_id,date,side,quantity,price,currency\n\nAMD.US,2026-01-02,BUY,1,223.47,EUR\nAMD.US,2026-01-02,BUY,2,223.47,USD');
+  await page.getByRole('button', {name: 'Ler cabeçalhos'}).click();
+  await page.getByRole('button', {name: 'Validar lote'}).click();
+  await page.getByRole('button', {name: 'Excluir linha 3', exact: true}).click();
+  await expect(page.getByText('Linhas excluídas nesta revisão · 1.')).toBeVisible();
+  await page.getByRole('button', {name: 'Confirmar importação'}).click();
+  await expect(page.getByText(/Lote fictício.*Operações importadas · 1/)).toBeVisible();
+});
+
 test('CSV upload reads a Windows-encoded file and prepares its mapped operations', async ({page}) => {
   await page.route('**/api/v1/portfolio-imports/preview', route => {
     expect(route.request().postDataJSON().transactions).toEqual([

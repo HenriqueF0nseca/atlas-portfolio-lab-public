@@ -42,6 +42,16 @@ def test_broker_reimport_skips_exact_matches_and_keeps_new_rows_reversible(broke
             entries = client.get(f"{path}/{extended['request_id']}/entries").raise_for_status().json()['data']
             assert len(entries) == 1 and entries[0]['status'] == 'active'
 
+            sale = {**trade, 'date': '2026-01-05', 'side': 'SELL', 'quantity': '0.5',
+                    'external_reference': 'test-sale', 'price': '220'}
+            following = batch([trade, sale], [payment])
+            report = preview(following)
+            assert report['ready'] == {'transactions': 1, 'payments': 0}
+            assert len(report['duplicates']) == 2
+            assert submit(following, report).raise_for_status().json()['transactions'] == 1
+            repeated_sale = preview(batch([sale], []))
+            assert repeated_sale['ready']['transactions'] == 0 and len(repeated_sale['duplicates']) == 1
+
             repeat = batch([trade], [payment])
             assert submit(repeat, preview(repeat)).status_code == 409
             conflict = preview(batch([{**trade, 'fees': '1'}], [{**payment, 'withheld_tax': '0.5'}]))
