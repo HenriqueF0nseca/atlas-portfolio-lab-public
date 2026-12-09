@@ -131,6 +131,9 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
   const dailyChanges = history?.valuation_components?.filter(row => row.date >= cutoff) ?? [];
   const selectionStart = customRange ? requestedStart : cutoff || history?.period?.requested_start || values[0]?.date;
   const selectionEnd = customRange ? requestedEnd : history?.period?.requested_end ?? last?.date;
+  const reportEnd = (validRange ? selectionEnd : undefined) ?? today;
+  const reportStart = (validRange && selectionStart) || rangeStart(range, reportEnd) ||
+    new Date(Date.parse(reportEnd) - 3660 * 86400000).toISOString().slice(0, 10);
   const fxChanges = dailyChanges.filter(row => row.date > (selectionStart ?? '') && row.date <= (selectionEnd ?? ''));
   const knownFx = fxChanges.flatMap(row => 'fx' in row ? [row.fx] : []);
   const fxEffect = knownFx.length ? knownFx.reduce(sumDecimalAmounts, '0') : undefined;
@@ -240,10 +243,6 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
             </section>}
           </> : <p className="muted">A carteira de títulos usa preços de fecho e exclui caixa, dividendos e impostos. A TWR estimada considera compras e vendas com as respetivas comissões registadas.</p>}
           {!total && dailyChanges.length > 0 && <DailyValuationChange rows={dailyChanges} currency={currency}/>}
-          {!total && last && selectionStart && selectionEnd && <PortfolioGainBreakdown
-            key={[selectedAccount, currency, selectionStart, selectionEnd].join(':')}
-            account={selectedAccount} currency={currency} start={selectionStart} end={selectionEnd} asOf={last.date}
-            gain={history?.open_position_gain} fx={fxEffect} partialFx={knownFx.length < fxChanges.length}/>}
           {!total && last && values[0].date < last.date && <AllocationContributions
             key={[selectedAccount, currency, values[0].date, last.date].join(':')}
             account={selectedAccount} currency={currency} start={values[0].date} end={last.date}/>}
@@ -255,6 +254,10 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
           <dd>{periodText(periodFactors[0].date, lastFactor?.date)}</dd></div>}
       </dl>}
       {total && history?.return_coverage && <PerformanceCoverage coverage={history.return_coverage} accounts={accounts}/>}
+      {!total && validRange && current && <PortfolioGainBreakdown
+        key={[selectedAccount, currency, reportStart, reportEnd].join(':')}
+        account={selectedAccount} currency={currency} start={reportStart} end={reportEnd} asOf={last?.date}
+        gain={history?.open_position_gain} fx={fxEffect} partialFx={knownFx.length < fxChanges.length}/>}
       {values.length > 0 && exportQuery && <PerformanceAnalytics account={selectedAccount} query={exportQuery.toString()}
         references={references?.key === referenceKey ? references.ids : []}/>}
     </section>

@@ -335,6 +335,25 @@ test('gain breakdown shows sales and dividends in the currencies recorded', asyn
   await expect(report).toContainText(/Comissões nas vendas.*0,10.*0,70/);
 });
 
+test('recorded dividends remain available when the valuation provider fails', async ({page}) => {
+  await page.route('**/api/v1/portfolios/demo/history?currency=*', route =>
+    route.fulfill({status: 503, json: {detail: 'Fornecedor indisponível'}}));
+  await page.route('**/api/v1/portfolios/demo/realized-sales?*', route =>
+    route.fulfill({status: 503, json: {detail: 'Histórico de ajustamentos indisponível'}}));
+  await page.route('**/api/v1/portfolios/demo/dividend-payments?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get('start')).toBe('2026-01-03');
+    expect(params.get('end')).toBe('2026-02-02');
+    return route.fulfill({json: {totals: {EUR: '4.30'}}});
+  });
+  await page.clock.setFixedTime(new Date('2026-02-02T12:00:00Z'));
+  await page.goto('/performance?account=demo&period=1M');
+  await expect(page.getByText('Avaliação indisponível', {exact: true})).toBeVisible();
+  await page.getByText('De onde vêm os ganhos', {exact: true}).click();
+  await expect(page.locator('.performance-gains')).toContainText(/Dividendos líquidos recebidos.*4,30/);
+  await expect(page.locator('.performance-gains')).toContainText(/Ganhos realizados nas vendas.*Indisponíveis/);
+});
+
 test('a range measured on the graph can become the performance interval', async ({page}) => {
   await page.goto('/performance?account=demo');
   await page.getByRole('button', {name: 'Valor', exact: true}).click();

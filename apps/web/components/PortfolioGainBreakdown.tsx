@@ -23,7 +23,7 @@ function Amounts({values, empty}: {values?: Totals; empty: string}) {
 }
 
 export default function PortfolioGainBreakdown({account, currency, start, end, asOf, gain, fx, partialFx}: {
-  account: string; currency: string; start: string; end: string; asOf: string; gain?: string | null;
+  account: string; currency: string; start: string; end: string; asOf?: string; gain?: string | null;
   fx?: string; partialFx: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -55,7 +55,7 @@ export default function PortfolioGainBreakdown({account, currency, start, end, a
     <dl className="performance-gain-metrics">
       <div><dt>Valorização das posições abertas</dt><dd>{gain == null ? 'Indisponível' :
         chartAmount(gain, currency, {signDisplay: 'exceptZero'})}</dd>
-        <small>Desde a compra · Avaliação de {chartDate(Date.parse(asOf))}</small></div>
+        <small>Desde a compra{asOf && ' · Avaliação de ' + chartDate(Date.parse(asOf))}</small></div>
       <div><dt>Ganhos realizados nas vendas</dt><dd><Amounts values={reports?.sales && sumSales(reports.sales, 'gain')}
         empty={!reports ? 'A obter vendas…' : reports.salesError ? 'Indisponíveis' : 'Sem vendas no período'}/></dd>
         <small>Após comissões da venda</small></div>
