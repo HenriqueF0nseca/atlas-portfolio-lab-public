@@ -354,6 +354,26 @@ test('recorded dividends remain available when the valuation provider fails', as
   await expect(page.locator('.performance-gains')).toContainText(/Ganhos realizados nas vendas.*Indisponíveis/);
 });
 
+test('compares two accounts on common market dates in one currency', async ({page}) => {
+  await page.route('**/api/v1/portfolios', route =>
+    route.fulfill({json: [{id: 'demo', name: 'Demonstração'}, {id: 'second', name: 'Segunda'}]}));
+  await page.route('**/api/v1/portfolios/second/history?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get('currency')).toBe('EUR');
+    expect(params.get('start')).toBe('2026-01-02');
+    expect(params.get('end')).toBe('2026-02-02');
+    return route.fulfill({json: {...history, end_of_day_twr_series: [
+      {date: '2026-01-02', factor: '1'}, {date: '2026-01-10', factor: '1.05'}, {date: '2026-02-02', factor: '1.08'},
+    ]}});
+  });
+  await page.goto('/performance?account=demo&currency=EUR');
+  await page.getByText('Comparar com outra carteira', {exact: true}).click();
+  await page.getByLabel('Carteira a comparar · EUR').selectOption('second');
+  const comparison = page.locator('.account-comparison');
+  await expect(comparison.getByRole('img', {name: 'Comparação de desempenho com base 100'})).toBeVisible();
+  await expect(comparison.getByText(/2 datas comuns/)).toBeVisible();
+});
+
 test('a range measured on the graph can become the performance interval', async ({page}) => {
   await page.goto('/performance?account=demo');
   await page.getByRole('button', {name: 'Valor', exact: true}).click();

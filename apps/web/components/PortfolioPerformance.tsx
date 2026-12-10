@@ -12,6 +12,8 @@ import PortfolioGainBreakdown from './PortfolioGainBreakdown';
 import {sumDecimalAmounts} from './cashMovementTotals';
 import {portfolioLink} from './portfolioLinks';
 import ViewState from './ViewState';
+import SavedPortfolioValuation from './SavedPortfolioValuation';
+import PortfolioAccountComparison from './PortfolioAccountComparison';
 import AccountSelect from './AccountSelect';
 import {usePageQuery} from './usePageQuery';
 import {chartAmount} from './chartPresentation';
@@ -254,10 +256,15 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
           <dd>{periodText(periodFactors[0].date, lastFactor?.date)}</dd></div>}
       </dl>}
       {total && history?.return_coverage && <PerformanceCoverage coverage={history.return_coverage} accounts={accounts}/>}
+      {!total && current?.error && <SavedPortfolioValuation key={queryKey} account={selectedAccount} currency={currency}/>}
       {!total && validRange && current && <PortfolioGainBreakdown
         key={[selectedAccount, currency, reportStart, reportEnd].join(':')}
         account={selectedAccount} currency={currency} start={reportStart} end={reportEnd} asOf={last?.date}
         gain={history?.open_position_gain} fx={fxEffect} partialFx={knownFx.length < fxChanges.length}/>}
+      {!total && selectionStart && selectionEnd && <PortfolioAccountComparison
+        key={[selectedAccount, currency, selectionStart, selectionEnd].join(':')}
+        accounts={accounts} account={selectedAccount} currency={currency} start={selectionStart} end={selectionEnd}
+        rows={periodFactors.filter(row => !missingDateSet.has(row.date)).map(row => ({date: row.date, value: Number(row.factor)}))}/>}
       {values.length > 0 && exportQuery && <PerformanceAnalytics account={selectedAccount} query={exportQuery.toString()}
         references={references?.key === referenceKey ? references.ids : []}/>}
     </section>
