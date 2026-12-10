@@ -1,15 +1,16 @@
 from fastapi import APIRouter
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from fastapi import Depends, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session as DBSession
 from typing import Literal
-from .report_contracts import ContributionReport, CoverageReport, HistoryReport, HoldingValuation, PositionValue
+from .report_contracts import ContributionReport, CoverageReport, HistoryReport, HoldingValuation, PositionValue, SavedValuationReport
 from .allocation_detail import allocation_cost_profile, contribution_report, exposure_by_account, weight_history
-from .db import DividendPayment, EtfSnapshot, Instrument, Portfolio, Transaction
+from .db import DividendPayment, EtfSnapshot, Instrument, Portfolio, SavedPortfolioValuation, Transaction
 from .dependencies import db_session, instrument, interval, portfolio
 from .dividend_payment_routes import active_dividend_payments
 from .ecb_fx import SOURCE as ECB_SOURCE
@@ -153,9 +154,9 @@ async def valuation_inputs(db, ledger, start, end, currency, timeline, *, allow_
         for listing, first, through in timeline.segments(symbol, start - timedelta(days=4), end):
             try:
                 result = await get_prices(db, listing, first, through)
-            except ProviderError:
+            except ProviderError as error:
                 if not allow_unavailable:
-                    raise
+                    raise type(error)(f'{listing}: {error}') from error
                 continue
             if any(abs(Decimal(str(b['close'])) - Decimal(str(b['adjusted_close']))) > Decimal('.0001') for b in result['data']):
                 needs_splits = True
@@ -285,6 +286,7 @@ async def get_history(pid: str, start: date | None = None, end: date = Query(def
                       currency: DailyCurrency = 'USD', db: DBSession = Depends(db_session),
                       *, include_components: bool = False):
     portfolio(pid, db)
+    calculated_at = datetime.now(timezone.utc)
     ledger = valuation_trades(db, pid)
     inception = min((trade.date for trade in ledger), default=end)
     if start is None:
@@ -330,12 +332,34 @@ async def get_history(pid: str, start: date | None = None, end: date = Query(def
     if include_components:
         components['valuation_components'] = valuation_components(
             ledger, prices, start, end, currency, fx, splits=splits, snapshots=position_checkpoints.snapshots)
+    source = valuation_source(metadata)
+    if end == date.today() and data and not any(series.get('stale') for series in metadata):
+        complete = next((row for row in reversed(data) if not row.get('missing_sessions')), None)
+        if complete:
+            statement = insert(SavedPortfolioValuation).values(portfolio_key=pid, currency=currency,
+                as_of=date.fromisoformat(complete['date']), value=Decimal(complete['value']), source=source,
+                calculated_at=calculated_at)
+            saved = statement.excluded
+            db.execute(statement.on_conflict_do_update(
+                index_elements=[SavedPortfolioValuation.portfolio_key, SavedPortfolioValuation.currency],
+                set_={'as_of': saved.as_of, 'value': saved.value, 'source': saved.source,
+                      'calculated_at': saved.calculated_at},
+                where=(saved.as_of > SavedPortfolioValuation.as_of) |
+                      ((saved.as_of == SavedPortfolioValuation.as_of) &
+                       (saved.calculated_at > SavedPortfolioValuation.calculated_at))))
+            db.commit()
     return {'data':data,'positions':snapshot,'position_valuations':breakdown,'open_position_gain':open_gain,
             'open_position_return':open_return,
             'end_of_day_twr':str(twr) if twr is not None else None,
             'end_of_day_twr_series':twr_series,
-            'source':valuation_source(metadata),'series':metadata, 'period': evaluation_period(requested_start, end, data), **components,
+            'source':source,'series':metadata, 'period': evaluation_period(requested_start, end, data), **components,
             'policy':'Fechos brutos, quantidades ajustadas por splits confirmados e forward-fill até quatro dias sem atravessar splits.'}
+
+
+@router.get('/api/v1/portfolios/{pid}/saved-valuation', response_model=SavedValuationReport | None)
+def saved_valuation(pid: str, currency: DailyCurrency = 'USD', db: DBSession = Depends(db_session)):
+    portfolio(pid, db)
+    return db.get(SavedPortfolioValuation, (pid, currency))
 
 
 @router.get('/api/v1/portfolios/{pid}/allocation-costs')

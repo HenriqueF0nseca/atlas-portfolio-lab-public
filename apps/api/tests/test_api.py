@@ -87,6 +87,37 @@ def test_listing_currency_mismatch_is_rejected_before_caching(monkeypatch):
         assert db.get(Cache, 'eod:AMD.US:2026-01-07:2026-01-08') is None
 
 
+def test_last_complete_valuation_survives_provider_failure(monkeypatch):
+    from datetime import date
+    from decimal import Decimal
+    from atlas import valuation_routes
+    from atlas.provider import ProviderError
+
+    seed()
+    today = date.today().isoformat()
+
+    async def closes(db, symbol, start, end):
+        return {'data': [{'date': '2026-01-02', 'close': '230', 'adjusted_close': '230'},
+                         {'date': today, 'close': '250.50', 'adjusted_close': '250.50'}],
+                'source': 'EODHD', 'stale': False}
+
+    async def unavailable(*args):
+        raise ProviderError('Fornecedor indisponível.')
+
+    path = '/api/v1/portfolios/demo'
+    monkeypatch.setattr(valuation_routes, 'get_prices', closes)
+    history = client.get(path + '/history?start=' + today)
+    assert history.status_code == 200, history.text
+    last = history.json()['data'][-1]
+    monkeypatch.setattr(valuation_routes, 'get_prices', unavailable)
+    outage = client.get(path + '/history?start=' + today)
+    assert outage.status_code == 503 and 'AMD.US' in outage.json()['detail']
+    snapshot = client.get(path + '/saved-valuation?currency=USD').json()
+    assert snapshot['as_of'] == last['date'] == today
+    assert Decimal(snapshot['value']) == Decimal(last['value']) == Decimal('250.50')
+    assert client.get(path + '/saved-valuation?currency=GBP').json() is None
+
+
 def test_price_outage_uses_only_valid_saved_closes_for_the_same_listing(monkeypatch):
     import asyncio
     from datetime import date, datetime, timedelta, timezone

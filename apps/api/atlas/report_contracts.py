@@ -102,6 +102,15 @@ class MissingValuation(BaseModel):
     last_known_weight: Decimal | None
 
 
+class SavedValuationReport(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    currency: str
+    as_of: date
+    calculated_at: datetime
+    value: Decimal
+    source: str
+
+
 class CoverageReport(BaseModel):
     as_of: date
     last_complete: date | None
@@ -323,6 +332,16 @@ class PersonalDividendMetrics(BaseModel):
     growth: DividendGrowth
 
 
+class DividendObservationRevision(BaseModel):
+    instrument: str
+    date: date
+    currency: str
+    field: Literal['payment_date', 'amount_per_share']
+    previous: str
+    current: str
+    observed_at: datetime
+
+
 class DividendProjectionReport(BaseModel):
     data: list[ProjectedDividend]
     totals: dict[str, Decimal]
@@ -338,6 +357,7 @@ class DividendProjectionReport(BaseModel):
     scheduled: list[DividendProviderEvent]
     calendar_unavailable: list[str]
     special_events: list[DividendProviderEvent]
+    revisions: list[DividendObservationRevision] = Field(default_factory=list)
     changes: list[DividendProviderEvent]
     issuer_notices: list[DividendIssuerNotice] = Field(default_factory=list)
     scenario: DividendScenario | None = None
@@ -357,6 +377,12 @@ class ImportIssue(BaseModel):
     message: str
 
 
+class ImportPositionImpact(BaseModel):
+    instrument: str
+    before: Decimal
+    after: Decimal
+
+
 class ImportPreviewReport(BaseModel):
     name: str
     ready: ImportCounts
@@ -364,6 +390,7 @@ class ImportPreviewReport(BaseModel):
     warnings: list[ImportIssue]
     duplicates: list[ImportIssue] = Field(default_factory=list)
     preview_token: str | None = None
+    position_impact: list[ImportPositionImpact] = Field(default_factory=list)
 
 
 class ImportReceipt(ImportCounts):

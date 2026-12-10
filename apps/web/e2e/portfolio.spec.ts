@@ -1,5 +1,22 @@
 import {test, expect} from '@playwright/test';
 
+test('a saved valuation stays visible during a provider failure and follows value privacy', async ({page}) => {
+  await page.route('**/api/v1/portfolios', route => route.fulfill({json: [{id: 'demo', name: 'Demonstração'}]}));
+  await page.route('**/api/v1/portfolios/demo/history?currency=EUR', route =>
+    route.fulfill({status: 503, json: {detail: 'TEST.US: fecho indisponível'}}));
+  await page.route('**/api/v1/portfolios/demo/saved-valuation?currency=EUR', route =>
+    route.fulfill({json: {as_of: '2026-03-02', currency: 'EUR', value: '125.25', source: 'FIXTURE'}}));
+  await page.route('**/api/v1/portfolios/demo/valuation-coverage?currency=EUR', route =>
+    route.fulfill({json: {as_of: '2026-03-03', last_complete: null, fx_error: null, missing: []}}));
+  await page.goto('/portfolio?account=demo&currency=EUR');
+  const saved = page.getByRole('region', {name: 'Última avaliação guardada'});
+  await expect(saved).toContainText('125,25');
+  await expect(saved.locator('time')).toHaveAttribute('datetime', '2026-03-02');
+  await expect(page.getByText('TEST.US: fecho indisponível')).toBeVisible();
+  await page.getByRole('button', {name: 'Ocultar valores'}).click();
+  await expect(saved).toHaveCount(0);
+});
+
 test('open positions refresh independent quotes without changing closing valuations', async ({page}) => {
   await page.clock.install();
   const requests: string[] = [];

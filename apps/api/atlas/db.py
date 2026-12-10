@@ -153,6 +153,17 @@ class Cache(Base):
     payload: Mapped[dict] = mapped_column(JSON)
     fetched_at: Mapped[str]
 
+
+class SavedPortfolioValuation(Base):
+    __tablename__ = 'saved_portfolio_valuations'
+    portfolio_key: Mapped[str] = mapped_column(String, primary_key=True)
+    currency: Mapped[str] = mapped_column(String(3), primary_key=True)
+    as_of: Mapped[date]
+    calculated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    value: Mapped[Decimal] = mapped_column(Numeric)
+    source: Mapped[str]
+
+
 class Watch(Base):
     __tablename__ = 'watchlist'
     instrument_id: Mapped[str] = mapped_column(String, primary_key=True)

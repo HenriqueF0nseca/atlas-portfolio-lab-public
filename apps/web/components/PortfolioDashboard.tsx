@@ -17,6 +17,7 @@ import {portfolioLink} from './portfolioLinks';
 import {portfolioPeriods, portfolioRangeStart} from './portfolioRange';
 import {usePageQuery} from './usePageQuery';
 import ViewState from './ViewState';
+import SavedPortfolioValuation from './SavedPortfolioValuation';
 import AccountSelect from './AccountSelect';
 import {chartAmount, observationAtOrBefore} from './chartPresentation';
 
@@ -391,6 +392,8 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
         {!latest && stale && ' · Cache desatualizada'}
         {history.warning && ' · ' + history.warning}
       </p>}
+      {historyError && !privateView && <SavedPortfolioValuation key={[account, currency, refresh].join(':')}
+        account={account} currency={currency}/>}
       {currentCoverage && <MissingValuationPrices coverage={currentCoverage} hidden={privateView}/>}
       {!!Object.keys(history?.position_valuations ?? {}).length && <details>
         <summary>Datas das cotações por posição</summary>
