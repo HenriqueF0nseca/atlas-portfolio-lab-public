@@ -17,7 +17,7 @@ import {portfolioLink} from './portfolioLinks';
 import {portfolioPeriods, portfolioRangeStart} from './portfolioRange';
 import {usePageQuery} from './usePageQuery';
 import ViewState from './ViewState';
-import SavedPortfolioValuation from './SavedPortfolioValuation';
+import SavedPortfolioValuation, {RecoveryDetails, useRecovery} from './SavedPortfolioValuation';
 import AccountSelect from './AccountSelect';
 import {chartAmount, observationAtOrBefore} from './chartPresentation';
 
@@ -214,6 +214,7 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
   }, [historyError, currency, refresh, account]);
 
   const currentCoverage = historyError && coverage?.account === account && coverage.currency === currency ? coverage.data : null;
+  const recovered = useRecovery(account, currency, Boolean(historyError) && !privateView);
 
   const latest = history?.data.at(-1);
   const start = latest && portfolioRangeStart(period, latest.date);
@@ -325,10 +326,11 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
     <section className={'panel portfolio-summary' + (lastCloseOnly && !comparing ? ' portfolio-summary-compact' : '')} id="resumo">
       <div className="portfolio-summary-metrics">
         <div className="portfolio-headline">
-          <h2>Valor total das posições{selectedValue && <> · <time dateTime={selectedValue.date}>
+          <h2>{recovered?.value != null ? recovered.partial ? 'Subtotal estimado das posições' : 'Valor estimado das posições' : 'Valor total das posições'}{selectedValue && <> · <time dateTime={selectedValue.date}>
             {coverageDate.format(Date.parse(selectedValue.date))}</time></>}</h2>
-          <p className="portfolio-value">{privateView ? '••••' : headlineValue ? money(headlineValue.value, currency) : '—'}</p>
-          <div className="portfolio-period-change">
+          <p className="portfolio-value">{privateView ? '••••' : headlineValue ? money(headlineValue.value, currency) :
+            recovered?.value != null ? money(recovered.value, currency) : '—'}</p>
+          {recovered?.value == null && <div className="portfolio-period-change">
             <span title="Diferença entre a última avaliação e o custo de compra das posições abertas, ao câmbio dessa avaliação.">
               Valorização desde a compra
             </span>
@@ -339,7 +341,7 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
               {!privateView && history?.open_position_return != null &&
                 ' · ' + chartAmount(Number(history.open_position_return) * 100, '%', {signDisplay: 'exceptZero'})}
             </strong>
-          </div>
+          </div>}
         </div>
         {latest && <div className="portfolio-valuation-meta">
           <span>Última avaliação diária</span>
@@ -379,7 +381,9 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
       </div> : !comparing && <div className="portfolio-chart-space">
       {activeChart === 'intraday' && intradayPeriod ?
         <div className="portfolio-intraday"><PortfolioIntraday account={account} currency={currency} period={intradayPeriod} hidden={privateView} refresh={refresh}/></div> :
-        historyError ? <ViewState kind="error" title="Avaliação indisponível"><p>{historyError}</p>
+        historyError ? <ViewState kind={recovered?.value != null ? 'stale' : 'error'}
+          title={recovered?.value != null ? 'Atualização indisponível' : 'Avaliação indisponível'}><p>{historyError}</p>
+          {recovered && <RecoveryDetails report={recovered}/>}
           <button type="button" onClick={reload}>Tentar novamente</button></ViewState> : !history ? <ViewState kind="loading" title="A obter avaliação…"/> : privateView ? <ViewState kind="empty" title="Histórico oculto."/> :
         chartRows.length ? <Chart key={[account, currency, period, chartMode].join(':')}
           rows={chartRows} field="value" currency={chartMode === 'value' ? currency : '%'} variant="portfolio"
@@ -392,7 +396,7 @@ export default function PortfolioDashboard({initialAccount, initialCurrency = 'U
         {!latest && stale && ' · Cache desatualizada'}
         {history.warning && ' · ' + history.warning}
       </p>}
-      {historyError && !privateView && <SavedPortfolioValuation key={[account, currency, refresh].join(':')}
+      {historyError && !privateView && (recovered?.value == null || recovered.partial) && <SavedPortfolioValuation key={[account, currency, refresh].join(':')}
         account={account} currency={currency}/>}
       {currentCoverage && <MissingValuationPrices coverage={currentCoverage} hidden={privateView}/>}
       {!!Object.keys(history?.position_valuations ?? {}).length && <details>

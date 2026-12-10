@@ -60,7 +60,7 @@ def saved_close_window(db, symbol, start, end, currency, *, allow_partial):
             rows, dates = validated_closes(record.payload.get('data', []), currency)
             fetched = datetime.fromisoformat(record.fetched_at)
             cached_start, cached_end = record.key[len(prefix):].split(':', 1)
-        except (AttributeError, ProviderDataError, ValueError):
+        except (AttributeError, ProviderDataError, TypeError, ValueError):
             continue
         matching = [(row, day) for row, day in zip(rows, dates) if start <= day <= end]
         if not matching or fetched.tzinfo is None or not record.payload.get('source'):
@@ -211,8 +211,16 @@ async def daily_fx(db, units, target, start, end):
     if not pairs:
         return {}, []
     if pairs == {frozenset(('USD', 'EUR'))}:
-        result = await get_prices(db, 'EURUSD.FOREX', start, end)
-        return {'EURUSD': result['data']}, [{'instrument': 'EURUSD.FOREX', **{k: v for k, v in result.items() if k != 'data'}}]
+        try:
+            result = await get_prices(db, 'EURUSD.FOREX', start, end)
+        except ProviderError:
+            result = None
+        if result and result['data']:
+            return {'EURUSD': result['data']}, [{'instrument': 'EURUSD.FOREX', **{k: v for k, v in result.items() if k != 'data'}}]
+    return await ecb_fx(db, pairs, start, end)
+
+
+async def ecb_fx(db, pairs, start, end):
 
     rates, metadata = {}, []
     for unit in sorted(set().union(*pairs) - {'EUR'}):

@@ -256,7 +256,7 @@ export default function PortfolioPerformance({account = 'aggregated', initialCur
           <dd>{periodText(periodFactors[0].date, lastFactor?.date)}</dd></div>}
       </dl>}
       {total && history?.return_coverage && <PerformanceCoverage coverage={history.return_coverage} accounts={accounts}/>}
-      {!total && current?.error && <SavedPortfolioValuation key={queryKey} account={selectedAccount} currency={currency}/>}
+      {!total && current?.error && !customRange && <SavedPortfolioValuation key={queryKey} account={selectedAccount} currency={currency} recover/>}
       {!total && validRange && current && <PortfolioGainBreakdown
         key={[selectedAccount, currency, reportStart, reportEnd].join(':')}
         account={selectedAccount} currency={currency} start={reportStart} end={reportEnd} asOf={last?.date}

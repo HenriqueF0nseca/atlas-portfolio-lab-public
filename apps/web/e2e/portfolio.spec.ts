@@ -1,5 +1,26 @@
 import {test, expect} from '@playwright/test';
 
+test('recovery shows a dated subtotal without a previous snapshot', async ({page}) => {
+  await page.route('**/api/v1/portfolios', route => route.fulfill({json: [{id: 'demo', name: 'Teste'}]}));
+  await page.route('**/api/v1/portfolios/demo/history?*', route =>
+    route.fulfill({status: 503, json: {detail: 'Offline'}}));
+  await page.route('**/api/v1/portfolios/demo/recovered-valuation?*', route => route.fulfill({json: {
+    currency: 'USD', as_of: '2026-01-05', value: '125.50', partial: true, unverified_splits: [],
+    missing: [{instrument: 'GAP.US', reason: 'Sem preço'}],
+    positions: [{instrument: 'EXAMPLE.US', price_date: '2026-01-05', price: '125.50',
+      value: '125.50', local_currency: 'USD', source: 'FIXTURE', basis: 'close', fx: null}]
+  }}));
+  await page.goto('/portfolio?account=demo&currency=USD');
+  await expect(page.locator('.portfolio-value')).toContainText('125,50');
+  await expect(page.getByText('Subtotal estimado das posições')).toBeVisible();
+  await page.getByText('Preços e fontes por posição').click();
+  const report = page.getByRole('region', {name: 'Avaliação com preços guardados'});
+  await expect(report).toContainText('FIXTURE');
+  await expect(report).toContainText('GAP.US');
+  await page.getByRole('button', {name: 'Ocultar valores'}).click();
+  await expect(report).toHaveCount(0);
+});
+
 test('a saved valuation stays visible during a provider failure and follows value privacy', async ({page}) => {
   await page.route('**/api/v1/portfolios', route => route.fulfill({json: [{id: 'demo', name: 'Demonstração'}]}));
   await page.route('**/api/v1/portfolios/demo/history?currency=EUR', route =>

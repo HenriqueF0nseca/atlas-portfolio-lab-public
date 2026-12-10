@@ -30,6 +30,7 @@ from .market_services import (
 )
 from .market_sessions import valuation_cutoff
 from .position_checkpoints import PositionCheckpoints
+from .valuation_recovery import recover_valuation
 from .provider import ProviderError, cached
 
 
@@ -354,6 +355,12 @@ async def get_history(pid: str, start: date | None = None, end: date = Query(def
             'end_of_day_twr_series':twr_series,
             'source':source,'series':metadata, 'period': evaluation_period(requested_start, end, data), **components,
             'policy':'Fechos brutos, quantidades ajustadas por splits confirmados e forward-fill até quatro dias sem atravessar splits.'}
+
+
+@router.get('/api/v1/portfolios/{pid}/recovered-valuation')
+async def recovered_valuation(pid: str, currency: DailyCurrency = 'USD', db: DBSession = Depends(db_session)):
+    portfolio(pid, db)
+    return await recover_valuation(db, pid, currency)
 
 
 @router.get('/api/v1/portfolios/{pid}/saved-valuation', response_model=SavedValuationReport | None)

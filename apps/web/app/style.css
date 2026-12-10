@@ -679,6 +679,11 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
   margin:12px 0;padding:14px 16px;border-inline-start:3px solid var(--accent);border-radius:8px;background:var(--input)}
 .saved-valuation h3,.saved-valuation p {margin:0;color:var(--text-muted);font-size:var(--type-detail)}
 .saved-valuation strong {font-size:clamp(20px,4vw,27px);font-variant-numeric:tabular-nums}
+.recovered-valuation {overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.recovered-valuation summary {min-height:44px;align-content:center}
+.recovered-valuation ul {padding:0;list-style:none}
+.recovered-valuation li {display:grid;gap:3px;padding:8px 0;border-top:1px solid var(--border)}
+.recovered-valuation small {color:var(--text-muted)}
 .account-comparison > label {max-width:22rem}
 .dividend-agenda-revision {color:var(--accent);overflow-wrap:anywhere}
 .upcoming-dividend-agenda {margin-top:12px}
