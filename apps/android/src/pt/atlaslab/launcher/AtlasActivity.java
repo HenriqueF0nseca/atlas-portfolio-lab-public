@@ -26,7 +26,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public final class AtlasActivity extends Activity {
-    private static final String ATLAS_HOST = "atlaslab-b84n.onrender.com";
+    private static final String ATLAS_HOST = "atlas-portfolio-lab.onrender.com";
     private static final String PORTFOLIO = "https://" + ATLAS_HOST + "/portfolio";
     private static final int PICK_FILE = 1;
     private WebView web;
