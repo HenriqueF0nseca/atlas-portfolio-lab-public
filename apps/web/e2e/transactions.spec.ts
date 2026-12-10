@@ -333,7 +333,8 @@ test('import review can exclude one operation and keep its original line numbers
     const issue = body.transactions.length === 2;
     return route.fulfill({json: {ready: {transactions: 1, payments: 0}, warnings: [],
       errors: issue ? [{category: 'transactions', line: 1, field: 'currency', message: 'Moeda inválida para o listing.'}] : [],
-      preview_token: issue ? 'original' : 'revisto'}});
+      preview_token: issue ? 'original' : 'revisto',
+      position_impact: issue ? [] : [{instrument: 'AMD.US', before: '0', after: '2'}]}});
   });
   await page.route('**/api/v1/portfolio-imports', route => {
     const body = route.request().postDataJSON();
@@ -350,7 +351,10 @@ test('import review can exclude one operation and keep its original line numbers
   await page.getByRole('button', {name: 'Ler cabeçalhos'}).click();
   await page.getByRole('button', {name: 'Validar lote'}).click();
   await page.getByRole('button', {name: 'Excluir linha 3', exact: true}).click();
-  await expect(page.getByText('Linhas excluídas nesta revisão · 1.')).toBeVisible();
+  await page.getByText('Linhas excluídas nesta revisão · 1.', {exact: true}).click();
+  await page.getByRole('button', {name: 'Repor operação da linha 3'}).click();
+  await page.getByRole('button', {name: 'Excluir linha 3', exact: true}).click();
+  await expect(page.getByRole('region', {name: 'Quantidades antes e depois'})).toContainText(/AMD\.US.*0.*2/);
   await page.getByRole('button', {name: 'Confirmar importação'}).click();
   await expect(page.getByText(/Lote fictício.*Operações importadas · 1/)).toBeVisible();
 });

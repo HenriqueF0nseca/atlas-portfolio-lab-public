@@ -14,7 +14,7 @@ from .corporate_actions import split_disposal
 from .db import DividendLink, DividendPayment, ImportBatch, Instrument, Portfolio, Transaction
 from .dependencies import db_session, lock_transaction_account, portfolio
 from .dividend_payment_routes import NewDividendPayment, active_dividend_payments
-from .engine import IncompleteData
+from .engine import IncompleteData, positions
 from .import_duplicates import DuplicateReview, ImportProvenance, REFERENCE_FIELDS, reference
 from .ledger_queries import listing_history, split_settlements, trades
 from .market_services import provider
@@ -158,20 +158,28 @@ async def prepare_portfolio_import(body, db, *, pid, name, existing=()):
             errors.append({'category': 'transactions', 'line': number, 'instrument': row.instrument_id, 'field': 'fee_currency',
                            'message': 'Não foi possível converter a comissão na data da operação.'})
     ledger = [row for _, row in transaction_lines]
+    position_impact = []
     if not errors and ledger:
         try:
-            canonical = listing_history(db).ledger([*existing, *ledger])
+            timeline = listing_history(db)
+            canonical = timeline.ledger([*existing, *ledger])
             additions = {row.id for row in ledger}
             for rows in trade_groups(canonical).values():
                 if needs_review(rows) and all(row.id in additions and row.day_order is None for row in rows):
                     for index, row in enumerate(rows, start=1):
                         target = getattr(row, 'trade', row)
                         target.day_order = index
-            await validate_transaction_ledger(db, [*existing, *ledger])
+            after, splits = await validate_transaction_ledger(db, [*existing, *ledger])
+            before = positions(timeline.ledger(existing), today, splits=splits)
+            for symbol in sorted({timeline.root(row.instrument_id) for row in ledger}):
+                old = before.get(symbol, {}).get('quantity', 0)
+                new = after.get(symbol, {}).get('quantity', 0)
+                position_impact.append({'instrument': timeline.active(symbol, today), 'before': old, 'after': new})
         except HTTPException as error:
             errors.append({'category': 'transactions', 'line': None, 'instrument': None, 'message': str(error.detail)})
             ready['transactions'] = 0
-    preview = {'name': name, 'ready': ready, 'errors': errors, 'warnings': warnings, 'duplicates': duplicates}
+    preview = {'name': name, 'ready': ready, 'errors': errors, 'warnings': warnings, 'duplicates': duplicates,
+               'position_impact': position_impact}
     return preview, ledger, listings, payments
 
 
@@ -256,7 +264,7 @@ async def review_existing_import(db, pid, body):
     snapshot = (pid, input_rows,
                 [(row.id, row.version) for row in current], [row.id for row in settlements],
                 [(row.id, row.day_order, row.fee_fx_date, row.fee_fx_rate) for row in ledger],
-                output['warnings'], output['errors'], output['duplicates'])
+                output['warnings'], output['errors'], output['duplicates'], output['position_impact'])
     output['preview_token'] = sha256(repr(snapshot).encode()).hexdigest()
     return output, ledger, listings, payments
 

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -48,6 +49,9 @@ def test_broker_reimport_skips_exact_matches_and_keeps_new_rows_reversible(broke
             report = preview(following)
             assert report['ready'] == {'transactions': 1, 'payments': 0}
             assert len(report['duplicates']) == 2
+            impact, = report['position_impact']
+            assert impact['instrument'] == 'AMD.US'
+            assert Decimal(impact['before']) == Decimal('2') and Decimal(impact['after']) == Decimal('1.5')
             assert submit(following, report).raise_for_status().json()['transactions'] == 1
             repeated_sale = preview(batch([sale], []))
             assert repeated_sale['ready']['transactions'] == 0 and len(repeated_sale['duplicates']) == 1

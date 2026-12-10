@@ -112,7 +112,7 @@ async def validate_transaction_ledger(db, existing):
             raise HTTPException(422, f'{symbol}: a ordem em {day} contradiz as horas de execução.')
     splits = await split_schedule(db, existing, date.today(), commit=False)
     try:
-        positions(existing, date.today(), splits=splits)
+        return positions(existing, date.today(), splits=splits), splits
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
 

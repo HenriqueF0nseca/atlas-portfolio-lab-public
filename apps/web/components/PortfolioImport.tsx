@@ -11,13 +11,15 @@ import {isXtbWorkbook, parseXtbWorkbook, readTradeWorkbook, resolveXtbListings, 
 import {readBrokerSheets, recognizeBrokerTable, resolveBrokerTrades, type BrokerReport} from './brokerImport';
 import XtbBalanceReview from './XtbBalanceReview';
 import {notifyDevice} from './deviceNotifications';
+import {formatQuantity} from './chartPresentation';
 
 type ImportResult = {id: string; name: string; transactions: number; payments: number};
 type ImportIssue = {category: string; line: number | null; instrument?: string; field?: string; message: string};
 type ImportPreview = {ready: {transactions: number; payments: number}; errors: ImportIssue[]; warnings: ImportIssue[];
-  preview_token?: string; duplicates?: ImportIssue[]};
+  preview_token?: string; duplicates?: ImportIssue[]; position_impact?: {instrument: string; before: string; after: string}[]};
 type ImportPayload = {name?: string; transactions: unknown[]; payments: unknown[]};
 type ImportCategory = 'transactions' | 'payments';
+type ImportSelection = Record<ImportCategory, number[]>;
 type CsvImportFormat = {column_count: number; decimal: CsvDecimal; mapping: TradeCsvMapping};
 const separatorLabels: Record<CsvSeparator, string> = {',': 'Vírgula', ';': 'Ponto e vírgula', '\t': 'Tabulação'};
 const xtbExclusionLabels: Record<XtbExclusion, string> = {depositsAndWithdrawals: 'Depósitos e levantamentos',
@@ -72,7 +74,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
   const [mapping, setMapping] = useState<TradeCsvMapping>({});
   const [mappingNotice, setMappingNotice] = useState('');
   const request = useRef<{fingerprint: string; path: string; payload: ImportPayload & {request_id: string};
-    originalLines?: Record<ImportCategory, number[]>; excluded?: number} | null>(null);
+    originalLines?: ImportSelection; originalPayload: ImportPayload; excluded?: ImportSelection} | null>(null);
   const pending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -80,14 +82,16 @@ export default function PortfolioImport({accounts = [], onImported}: {
   useEffect(() => {
     if (destination && (xtb || brokerFile)) formRef.current?.requestSubmit();
   }, [xtb, brokerFile, destination, dividendsOnly]);
-  const physicalLine = (issue: ImportIssue) => {
-    if (!issue.line) return issue;
-    const category = issue.category;
-    if (category !== 'transactions' && category !== 'payments') return issue;
-    const index = request.current?.originalLines?.[category][issue.line - 1] ?? issue.line - 1;
+  const fileLine = (category: ImportCategory, index: number) => {
     const row = category === 'payments' ? xtb?.payments[index]
       : xtb?.trades[index] ?? brokerFile?.trades[index] ?? csv?.rows[index];
-    return {...issue, line: row ? row.line : index + 1};
+    return row?.line ?? index + 1;
+  };
+  const physicalLine = (issue: ImportIssue) => {
+    const category = issue.category;
+    if (!issue.line || (category !== 'transactions' && category !== 'payments')) return issue;
+    const index = request.current?.originalLines?.[category][issue.line - 1] ?? issue.line - 1;
+    return {...issue, line: fileLine(category, index)};
   };
   const formatErrors = validation.map(physicalLine);
   const previewErrors = (preview?.errors ?? []).map(physicalLine);
@@ -280,7 +284,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
     const fingerprint = JSON.stringify([destination, payload]);
     if (request.current?.fingerprint !== fingerprint) {
       const path = destination ? 'portfolios/' + encodeURIComponent(destination) + '/imports' : 'portfolio-imports';
-      request.current = {fingerprint, path, payload: {...payload, request_id: crypto.randomUUID()}};
+      request.current = {fingerprint, path, originalPayload: payload, payload: {...payload, request_id: crypto.randomUUID()}};
     }
     try {
       const checked = await api(request.current.path + '/preview', {
@@ -312,12 +316,22 @@ export default function PortfolioImport({accounts = [], onImported}: {
       setError('O lote precisa de pelo menos uma operação. Podes limpar o lote para escolher outro ficheiro.');
       return;
     }
-    const originalLines = active.originalLines ?? {
-      transactions: active.payload.transactions.map((_, index) => index),
-      payments: active.payload.payments.map((_, index) => index),
+    const originalIndex = active.originalLines?.[category][line - 1] ?? line - 1;
+    const excluded = active.excluded ?? {transactions: [], payments: []};
+    await reviewSelection({...excluded, [category]: [...excluded[category], originalIndex].sort((a, b) => a - b)});
+  }
+
+  async function reviewSelection(excluded: ImportSelection) {
+    const active = request.current;
+    if (!active || pending.current) return;
+    const original = active.originalPayload;
+    const originalLines = {
+      transactions: original.transactions.flatMap((_, index) => excluded.transactions.includes(index) ? [] : [index]),
+      payments: original.payments.flatMap((_, index) => excluded.payments.includes(index) ? [] : [index]),
     };
-    const payload = {...active.payload, request_id: crypto.randomUUID(),
-      [category]: active.payload[category].filter((_, index) => index !== line - 1)};
+    const payload = {...original, request_id: crypto.randomUUID(),
+      transactions: originalLines.transactions.map(index => original.transactions[index]),
+      payments: originalLines.payments.map(index => original.payments[index])};
     pending.current = true;
     setBusy(true);
     setError('');
@@ -325,8 +339,7 @@ export default function PortfolioImport({accounts = [], onImported}: {
       const checked = await api(active.path + '/preview', {
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
       });
-      request.current = {...active, payload, fingerprint: '', excluded: (active.excluded ?? 0) + 1,
-        originalLines: {...originalLines, [category]: originalLines[category].filter((_, index) => index !== line - 1)}};
+      request.current = {...active, payload, fingerprint: '', excluded, originalLines};
       setPreview(checked);
     } catch (failure) {
       setError((failure as Error).message);
@@ -366,6 +379,9 @@ export default function PortfolioImport({accounts = [], onImported}: {
     }
   }
 
+  const excluded = request.current?.excluded;
+  const excludedCount = (excluded?.transactions.length ?? 0) + (excluded?.payments.length ?? 0);
+  const reviewedIndex = request.current?.originalLines;
   return <section className="panel transaction-import">
     <h2>Importação em lote</h2>
     <details>
@@ -492,16 +508,32 @@ export default function PortfolioImport({accounts = [], onImported}: {
       <Issues title="Erros de formato" rows={formatErrors} id={id + '-format'} focus={focusIssue}/>
       {preview && <section aria-label="Pré-visualização da importação">
         <p role="status">Operações validadas · {preview.ready.transactions}. Pagamentos validados · {preview.ready.payments}.</p>
-        {!!request.current?.excluded && <p role="status">Linhas excluídas nesta revisão · {request.current.excluded}.</p>}
+        {excluded && excludedCount > 0 && <details>
+          <summary>Linhas excluídas nesta revisão · {excludedCount}.</summary>
+          <ul>{(['transactions', 'payments'] as const).flatMap(category => excluded[category].map(index =>
+            <li key={category + ':' + index}><button type="button" disabled={busy}
+              onClick={() => void reviewSelection({...excluded, [category]: excluded[category].filter(item => item !== index)})}>
+              Repor {category === 'payments' ? 'pagamento' : 'operação'} da linha {fileLine(category, index)}
+            </button></li>))}</ul>
+        </details>}
+        {!!preview.position_impact?.length && <details open>
+          <summary>Impacto nas posições</summary>
+          <div className="market-table" role="region" aria-label="Quantidades antes e depois" tabIndex={0}>
+            <table><thead><tr><th scope="col">Ativo</th><th scope="col">Antes</th><th scope="col">Depois</th></tr></thead>
+              <tbody>{preview.position_impact.map(row => <tr key={row.instrument}>
+                <th scope="row">{row.instrument}</th><td>{formatQuantity(row.before)}</td><td>{formatQuantity(row.after)}</td>
+              </tr>)}</tbody></table>
+          </div>
+        </details>}
         {(preview.errors.length > 0 || preview.warnings.length > 0 || Boolean(preview.duplicates?.length)) &&
           <p>Já registadas · {preview.duplicates?.length ?? 0}. Avisos · {preview.warnings.length}.
             {' '}Erros a corrigir · {preview.errors.length}.</p>}
         {reviewedFile && <details><summary>Ver operações do relatório</summary>
-          <ul>{reviewedFile.transactions.map((trade, index) => <li key={trade.external_reference ?? index}>
+          <ul>{reviewedFile.transactions.map((trade, index) => (!reviewedIndex || reviewedIndex.transactions.includes(index)) && <li key={trade.external_reference ?? index}>
             <time dateTime={trade.date}>{trade.date}</time> · {trade.instrument_id} · {trade.side === 'BUY' ? 'Compra' : 'Venda'}
             {' · '}{trade.quantity} × {trade.price} {trade.currency}
             {trade.fees && ' · Comissão ' + trade.fees + ' ' + trade.fee_currency}
-          </li>)}{reviewedFile.payments.map(payment => <li key={payment.external_reference}>
+          </li>)}{reviewedFile.payments.map((payment, index) => (!reviewedIndex || reviewedIndex.payments.includes(index)) && <li key={payment.external_reference}>
             <time dateTime={payment.payment_date}>{payment.payment_date}</time> · {payment.instrument_id} ·
             {' Dividendo recebido '}{payment.received_amount} {payment.currency}
             {payment.withheld_tax && ' · Retenção ' + payment.withheld_tax + ' ' + payment.currency}
