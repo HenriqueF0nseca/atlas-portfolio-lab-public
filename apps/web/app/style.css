@@ -675,6 +675,20 @@ summary {cursor:pointer;color:var(--text-muted);margin-top:15px}
 .asset-coverage-notes {margin:0 0 10px;padding-inline-start:18px;font-size:var(--type-detail)}
 .performance-gains dd > span {display:block}
 .performance-gains small {color:var(--text-muted)}
+.saved-valuation {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:8px 20px;
+  margin:12px 0;padding:14px 16px;border-inline-start:3px solid var(--accent);border-radius:8px;background:var(--input)}
+.saved-valuation h3,.saved-valuation p {margin:0;color:var(--text-muted);font-size:var(--type-detail)}
+.saved-valuation strong {font-size:clamp(20px,4vw,27px);font-variant-numeric:tabular-nums}
+.account-comparison > label {max-width:22rem}
+.dividend-agenda-revision {color:var(--accent);overflow-wrap:anywhere}
+.upcoming-dividend-agenda {margin-top:12px}
+.upcoming-dividend-agenda summary {min-height:44px;align-content:center}
+.upcoming-dividend-agenda li time {white-space:nowrap}
+@media (max-width:800px) {
+  main {padding-top:env(safe-area-inset-top,0px);padding-bottom:calc(30px + env(safe-area-inset-bottom,0px));
+    padding-left:max(clamp(12px,3vw,20px),env(safe-area-inset-left,0px));
+    padding-right:max(clamp(12px,3vw,20px),env(safe-area-inset-right,0px))}
+}
 .asset-technical summary,.asset-details > details > summary,.asset-etf details > summary {min-height:44px;align-content:center;color:var(--text-muted)}
 .asset-details > details,.asset-etf {border-top:1px solid var(--border)}
 .asset-etf {padding-block:12px}

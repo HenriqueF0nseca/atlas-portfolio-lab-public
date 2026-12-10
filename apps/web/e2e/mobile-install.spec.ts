@@ -6,6 +6,7 @@ test('Atlas exposes an installable standalone manifest and app icons', async ({p
   expect(href).toBe('/manifest.webmanifest');
   const standalone = page.locator('meta[name="apple-mobile-web-app-capable"]');
   await expect(standalone).toHaveAttribute('content', 'yes');
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/atlas-192.png');
   const response = await page.request.get(href!);
   expect(response.ok()).toBe(true);

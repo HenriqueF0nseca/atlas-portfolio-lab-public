@@ -86,7 +86,11 @@ def test_projection_keeps_historical_entitlement_and_limits_announced_horizon(mo
 
     unknown_amount = None
 
-    async def dividends(db, timeline, listing, start, end):
+    async def dividends(db, timeline, listing, start, end, *, revisions=None):
+        if revisions is not None and listing == 'AMD.US':
+            revisions.append({'instrument': listing, 'source': 'EODHD', 'date': day(-7), 'currency': 'USD',
+                'field': 'payment_date', 'previous': day(6), 'current': day(7),
+                'observed_at': day(0) + 'T12:00:00Z', 'previous_observed_at': day(-1) + 'T12:00:00Z'})
         return ([event(-7, 7, '1.25'), event(-6, 366, '2')] if listing == 'AMD.US'
                 else [event(-8, 8, unknown_amount), event(-15, -10, '0.50')]), False
 
@@ -106,6 +110,8 @@ def test_projection_keeps_historical_entitlement_and_limits_announced_horizon(mo
                 client.post(path + '/transactions', json={'instrument_id': instrument, 'side': side,
                     'date': day(offset), 'quantity': quantity, 'price': '100', 'currency': 'USD'}).raise_for_status()
             result = client.get(path + '/dividend-projection').raise_for_status().json()
+            assert [(entry['instrument'], entry['field'], entry['current']) for entry in result['revisions']] == [
+                ('AMD.US', 'payment_date', day(7))]
             announced, incomplete, calendar = result['scheduled']
             assert announced['instrument'] == 'AMD.US' and announced['payment_date'] == day(7)
             assert announced['quantity_basis'] == 'eligible_position' and Decimal(announced['amount']) == Decimal('2.50')

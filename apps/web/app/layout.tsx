@@ -5,6 +5,7 @@ import AtlasNavigation from '../components/AtlasNavigation';
 import AtlasHeader from '../components/AtlasHeader';
 import {AtlasThemeBootstrap} from '../components/AtlasTheme';
 import {PortfolioPrivacyProvider} from '../components/PortfolioPrivacy';
+export const viewport = {width: 'device-width', initialScale: 1, viewportFit: 'cover'} as const;
 export const metadata = {
   title: 'Atlas Portfolio Lab',
   description: 'Laboratório independente de acompanhamento de investimentos',

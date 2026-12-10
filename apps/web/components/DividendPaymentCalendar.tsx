@@ -3,14 +3,17 @@
 import Link from 'next/link';
 import {useEffect, useState} from 'react';
 import {api} from './api';
-import {dividendEventHref, dividendMoney, dividendMonthName, dividendPaymentHref} from './DividendPresentation';
+import {dividendDate, dividendEventHref, dividendMoney, dividendMonthName, dividendPaymentHref} from './DividendPresentation';
+import {formatQuantity} from './chartPresentation';
 
 type Payment = {id: string; instrument_id: string; payment_date: string; received_amount: string; currency: string};
 type Announcement = {instrument: string; ex_date: string; payment_date: string | null;
-  amount: string | null; currency: string | null; event_key?: string};
-type Forecast = {scheduled?: Announcement[]; stale?: boolean; calendar_unavailable?: string[]};
+  amount: string | null; currency: string | null; event_key?: string; quantity?: string; quantity_basis?: string};
+type Revision = {instrument: string; date: string; currency: string; field: 'payment_date' | 'amount_per_share';
+  previous: string; current: string; observed_at: string};
+type Forecast = {scheduled?: Announcement[]; stale?: boolean; calendar_unavailable?: string[]; revisions?: Revision[]};
 type Event = {key: string; instrument: string; date: string; href: string; predicted?: boolean;
-  amount: string | null; currency: string | null};
+  amount: string | null; currency: string | null; quantity?: string; exDate?: string};
 
 const weekdays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const monthKey = (date: Date) => date.toISOString().slice(0, 7);
@@ -58,12 +61,15 @@ export default function DividendPaymentCalendar({account, hidden, requestedMonth
   }));
   const upcoming = (forecast?.data?.scheduled ?? []).flatMap((row, index): Event[] =>
     row.payment_date && row.payment_date >= today ? [{
-      key: 'announced:' + (row.event_key ?? index), instrument: row.instrument, date: row.payment_date,
+      key: 'announced:' + row.instrument + ':' + (row.event_key ?? index), instrument: row.instrument, date: row.payment_date,
       href: dividendEventHref(row.instrument, account, row.ex_date, row.event_key),
       predicted: true, amount: row.amount, currency: row.currency,
+      quantity: row.quantity_basis === 'eligible_position' ? row.quantity : undefined, exDate: row.ex_date,
     }] : []).sort((left, right) => left.date.localeCompare(right.date));
   const latest = [...events].sort((left, right) => right.date.localeCompare(left.date))[0];
   const next = upcoming[0];
+  const agendaEnd = new Date(Date.parse(today) + 90 * 86400000).toISOString().slice(0, 10);
+  const nextNinetyDays = upcoming.filter(event => event.date <= agendaEnd);
   const days = new Map<string, Event[]>();
   for (const event of [...events, ...upcoming]) {
     if (!event.date.startsWith(selected + '-')) continue;
@@ -79,6 +85,30 @@ export default function DividendPaymentCalendar({account, hidden, requestedMonth
   const amount = (event: Event) => event.amount != null && event.currency
     ? dividendMoney(event.amount, event.currency, hidden) : 'Montante por confirmar';
   const status = (event: Event) => event.predicted ? 'Anunciado · bruto estimado' : 'Recebido · líquido';
+  function revisionsFor(event: Event) {
+    if (!event.predicted) return [];
+    const matches = (forecast?.data?.revisions ?? []).filter(row =>
+      row.instrument === event.instrument && row.date === event.exDate && row.currency === event.currency);
+    return (['payment_date', 'amount_per_share'] as const).flatMap(field => {
+      const latest = matches.filter(row => row.field === field)
+        .sort((left, right) => right.observed_at.localeCompare(left.observed_at))[0];
+      return latest ? [latest] : [];
+    });
+  }
+  function agendaEntry(event: Event, includeMonth = false) {
+    return <li key={event.key} data-predicted={Boolean(event.predicted)}>
+      <time dateTime={event.date}>{includeMonth ? dividendDate(event.date) : event.date.slice(8)}</time>
+      <div><Link href={event.href}>{event.instrument}</Link><small>{status(event)}</small>
+        {event.quantity !== undefined && <small>Quantidade elegível · {hidden ? '••••' : formatQuantity(event.quantity)}</small>}
+        {revisionsFor(event).map(revision => <small className="dividend-agenda-revision" key={revision.field}>
+          {revision.field === 'payment_date' ? <>Data revista · {dividendDate(revision.previous)} → {dividendDate(revision.current)}</> :
+            <>Montante por ação revisto · {dividendMoney(revision.previous, revision.currency, hidden)} →{' '}
+              {dividendMoney(revision.current, revision.currency, hidden)}</>}
+        </small>)}
+      </div>
+      <strong>{amount(event)}</strong>
+    </li>;
+  }
   function move(delta: number) {
     onMonth(monthKey(new Date(Date.UTC(year, month + delta, 1))));
   }
@@ -101,6 +131,12 @@ export default function DividendPaymentCalendar({account, hidden, requestedMonth
           <span><time dateTime={event.date}>{event.date.split('-').reverse().join('/')}</time> · {amount(event)}</span>
         </button>)}
     </div>}
+    {forecast?.data && <details className="payment-agenda upcoming-dividend-agenda">
+      <summary>Próximos 90 dias · {nextNinetyDays.length} {nextNinetyDays.length === 1 ? 'pagamento' : 'pagamentos'}</summary>
+      {nextNinetyDays.length > 0 ? <ul>{nextNinetyDays.map(event => agendaEntry(event, true))}</ul> :
+        <p>Sem datas de pagamento anunciadas para este intervalo.</p>}
+      {!!forecast.data.calendar_unavailable?.length && <p className="muted">Cobertura parcial dos anúncios.</p>}
+    </details>}
     <div className="payment-calendar-legend">
       <span data-predicted="false">Recebido</span><span data-predicted="true">Anunciado</span>
     </div>
@@ -132,12 +168,7 @@ export default function DividendPaymentCalendar({account, hidden, requestedMonth
       {!!forecast?.data?.calendar_unavailable?.length && <p className="muted">Cobertura parcial dos anúncios.</p>}
       {!days.size && !loading && !hasError && <p className="muted">Sem pagamentos registados ou anunciados neste mês.</p>}
       {!!days.size && <ul>
-        {[...days].sort(([left], [right]) => left.localeCompare(right)).flatMap(([date, items]) => items.map(event =>
-          <li key={event.key} data-predicted={Boolean(event.predicted)}>
-            <time dateTime={date}>{date.slice(8)}</time>
-            <div><Link href={event.href}>{event.instrument}</Link><small>{status(event)}</small></div>
-            <strong>{amount(event)}</strong>
-          </li>))}
+        {[...days].sort(([left], [right]) => left.localeCompare(right)).flatMap(([, items]) => items.map(event => agendaEntry(event)))}
       </ul>}
     </section>
   </section>;

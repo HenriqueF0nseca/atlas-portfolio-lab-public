@@ -228,6 +228,7 @@ async def dividend_projection(pid: str, db: DBSession = Depends(db_session),
     rows, unavailable, incomplete, no_distributions = [], [], [], []
     scheduled, calendar_unavailable, special_events, changes = [], [], [], []
     issuer_notices = []
+    revisions = []
     scenario_excluded = {}
     stale = False
     ledger = valuation_trades(db, pid)
@@ -263,7 +264,8 @@ async def dividend_projection(pid: str, db: DBSession = Depends(db_session),
             except ProviderError:
                 calendar_unavailable.append(listing)
         try:
-            observed, delayed = await listing_dividends(db, timeline, listing, max(comparison_start, start_of_listing), end)
+            observed, delayed = await listing_dividends(db, timeline, listing, max(comparison_start, start_of_listing), end,
+                                                       revisions=revisions)
         except ProviderError:
             unavailable.append(listing)
             if quantity:
@@ -319,7 +321,7 @@ async def dividend_projection(pid: str, db: DBSession = Depends(db_session),
             'incomplete': incomplete, 'no_distributions': no_distributions, 'stale': stale,
             'scheduled': sorted(scheduled, key=lambda event: event['payment_date'] or event['ex_date']),
             'calendar_unavailable': calendar_unavailable, 'special_events': special_events, 'changes': changes,
-            'issuer_notices': issuer_notices,
+            'issuer_notices': issuer_notices, 'revisions': recent_dividend_revisions(revisions),
             **scenario, **metrics}
 
 
